@@ -40,6 +40,22 @@
     .cartao-acoes { margin-left: auto; }
   }
   button[disabled] { opacity: .55; cursor: default; }
+  article img { cursor: zoom-in; }
+  .dica-ampliar { color: #666; font-size: 13px; margin-top: 6px; }
+  /* Ampliação do comprovante em tela cheia (lightbox) */
+  #ampliacao { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92);
+       display: flex; flex-direction: column; }
+  #ampliacao-barra { display: flex; align-items: center; gap: 8px;
+       padding: 10px 12px; color: #fff; }
+  #ampliacao-barra span { flex: 1 1 auto; font-size: 14px; }
+  #ampliacao-barra button { margin-top: 0; min-height: 44px; min-width: 44px;
+       padding: 8px 14px; background: #222; border-color: #555; color: #fff; }
+  #ampliacao-area { flex: 1 1 auto; overflow: auto; display: flex;
+       align-items: center; justify-content: center; padding: 8px; }
+  #ampliacao-img { max-width: 100%; max-height: 100%; object-fit: contain;
+       cursor: zoom-in; }
+  #ampliacao-img.ampliada { max-width: none; max-height: none; cursor: zoom-out;
+       margin: auto; }
   #sessao { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #perfil { font-weight: 600; margin: 0; }
   #sair { margin-top: 0; min-height: 40px; padding: 8px 14px; }
@@ -103,8 +119,19 @@
     </form>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 14</p>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 15</p>
 </main>
+<div id="ampliacao" hidden role="dialog" aria-modal="true" aria-label="Comprovante ampliado">
+  <div id="ampliacao-barra">
+    <span>Comprovante — toque na foto ou use +/− para zoom</span>
+    <button type="button" id="ampliacao-menos" aria-label="Diminuir zoom">−</button>
+    <button type="button" id="ampliacao-mais" aria-label="Aumentar zoom">+</button>
+    <button type="button" id="ampliacao-fechar" aria-label="Fechar ampliação">✕</button>
+  </div>
+  <div id="ampliacao-area">
+    <img id="ampliacao-img" alt="Foto do comprovante ampliada">
+  </div>
+</div>
 <script>
   const $ = id => document.getElementById(id);
   const aviso = (msg, ok) => { $('aviso').textContent = msg; $('aviso').className = ok ? 'ok' : 'erro'; };
@@ -186,6 +213,51 @@
     return { estado, botao };
   }
 
+  // Ampliação em tela cheia: clicar na foto aberta abre o lightbox.
+  // Zoom por clique na foto, botões +/− e pinça do navegador (viewport
+  // sem user-scalable=no). Fecha no X, clicando fora da foto ou com Esc.
+  const NIVEIS_ZOOM = [100, 150, 200, 300];
+  let nivelZoom = 0;
+  function aplicarZoom() {
+    const img = $('ampliacao-img');
+    if (nivelZoom === 0) {
+      img.classList.remove('ampliada');
+      img.style.width = '';
+    } else {
+      img.classList.add('ampliada');
+      img.style.width = NIVEIS_ZOOM[nivelZoom] + '%';
+    }
+  }
+  function abrirAmpliacao(src) {
+    nivelZoom = 0;
+    $('ampliacao-img').src = src;
+    aplicarZoom();
+    $('ampliacao').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('ampliacao-fechar').focus();
+  }
+  function fecharAmpliacao() {
+    $('ampliacao').hidden = true;
+    $('ampliacao-img').removeAttribute('src');
+    document.body.style.overflow = '';
+  }
+  $('ampliacao-fechar').onclick = fecharAmpliacao;
+  $('ampliacao-mais').onclick = () => {
+    nivelZoom = Math.min(nivelZoom + 1, NIVEIS_ZOOM.length - 1); aplicarZoom();
+  };
+  $('ampliacao-menos').onclick = () => {
+    nivelZoom = Math.max(nivelZoom - 1, 0); aplicarZoom();
+  };
+  $('ampliacao-img').onclick = () => {
+    nivelZoom = nivelZoom === 0 ? 2 : 0; aplicarZoom();
+  };
+  $('ampliacao-area').onclick = e => {
+    if (e.target === $('ampliacao-area')) fecharAmpliacao();
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('ampliacao').hidden) fecharAmpliacao();
+  });
+
   // Comprovante recolhido: a foto só carrega/abre ao clicar em
   // "Ver comprovante"; clicar de novo recolhe.
   function blocoComprovante(r) {
@@ -205,7 +277,12 @@
       if (abrir && !area.firstChild) {
         const img = document.createElement('img');
         img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
-        area.append(img);
+        img.title = 'Clique para ampliar';
+        img.onclick = () => abrirAmpliacao(r.foto_url);
+        const dica = document.createElement('p');
+        dica.className = 'dica-ampliar';
+        dica.textContent = 'Clique na foto para ampliar.';
+        area.append(img, dica);
       }
       area.hidden = !abrir;
       botao.setAttribute('aria-expanded', String(abrir));
@@ -251,6 +328,7 @@
   // (reembolsos, Pix, fotos, listas e edições), voltando ao login.
   $('sair').onclick = async () => {
     try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
+    fecharAmpliacao();
     $('reembolsos').replaceChildren();
     $('edicoes').replaceChildren();
     $('ministerios').value = '';
