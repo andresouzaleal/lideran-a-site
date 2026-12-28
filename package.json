@@ -1,0 +1,19 @@
+{
+  "name": "lideranca-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "App Família Penha — reembolsos, frequência e NO FRONT (lideranca.familiapenha.com.br), Worker + D1 + R2 no plano gratuito da Cloudflare",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "preview": "cf previews deploy",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "latest",
+    "cf": "latest",
+    "vite": "latest"
+  }
+}

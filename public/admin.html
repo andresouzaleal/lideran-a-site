@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — Família Penha</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f4f2; color: #111;
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 20px; } h2 { font-size: 17px; margin: 32px 0 8px;
+       border-bottom: 2px solid #111; padding-bottom: 4px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  input, textarea { width: 100%; font: inherit; background: #fff;
+       border: 1px solid #c9c9c5; border-radius: 10px; padding: 12px; min-height: 48px; }
+  button, .botao { display: inline-block; font: inherit; font-weight: 600; min-height: 48px;
+       border-radius: 10px; border: 1.5px solid #111; background: #111; color: #fff;
+       padding: 12px 18px; margin-top: 14px; text-decoration: none; cursor: pointer; }
+  .botao.claro { background: #fff; color: #111; }
+  #aviso { margin-top: 12px; font-weight: 600; }
+  .erro { color: #a40000; } .ok { color: #15803d; }
+  article { background: #fff; border-radius: 14px; padding: 14px; margin: 12px 0;
+       box-shadow: 0 3px 12px rgba(0,0,0,.09); }
+  article img { width: 100%; max-height: 360px; object-fit: contain; border-radius: 10px;
+       background: #f4f4f2; margin-top: 10px; }
+  article p { margin: 4px 0; font-size: 15px; }
+  .valor { font-size: 20px; font-weight: 700; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Painel — Família Penha</h1>
+  <p>Reembolsos, listas e NO FRONT. Acesso da secretaria e da tesouraria.</p>
+
+  <form id="login">
+    <label for="senha">Senha do painel</label>
+    <input type="password" id="senha" autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+  </form>
+  <div id="aviso" role="alert"></div>
+
+  <div id="painel" hidden>
+    <h2>Reembolsos recebidos</h2>
+    <a class="botao claro" href="/api/admin/export/reembolsos.csv">Exportar reembolsos (CSV)</a>
+    <a class="botao claro" href="/api/admin/export/frequencia.csv">Exportar frequência (CSV)</a>
+    <div id="reembolsos"></div>
+
+    <h2>Listas do formulário</h2>
+    <p>Um item por linha. Vale na hora, sem publicar nada.</p>
+    <label for="ministerios">Ministérios</label>
+    <textarea id="ministerios" rows="8"></textarea>
+    <label for="tipos">Tipos</label>
+    <textarea id="tipos" rows="6"></textarea>
+    <button type="button" id="salvarListas">Salvar listas</button>
+
+    <h2>Nova edição do NO FRONT</h2>
+    <form id="front">
+      <label for="numero">Número da edição</label>
+      <input type="number" id="numero" name="numero" min="1" required>
+      <label for="nome">Nome (ex.: 31 edição - 23 Nov)</label>
+      <input type="text" id="nome" name="nome" maxlength="120">
+      <label for="informacoes">Informações da Semana</label>
+      <input type="file" id="informacoes" name="informacoes" accept="audio/*">
+      <label for="reciclagem">Reciclagem de Liderança</label>
+      <input type="file" id="reciclagem" name="reciclagem" accept="audio/*">
+      <label for="oracao">Oração</label>
+      <input type="file" id="oracao" name="oracao" accept="audio/*">
+      <button type="submit">Enviar edição</button>
+    </form>
+  </div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const aviso = (msg, ok) => { $('aviso').textContent = msg; $('aviso').className = ok ? 'ok' : 'erro'; };
+  async function api(caminho, opcoes) {
+    const r = await fetch(caminho, opcoes);
+    const corpo = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(corpo.erro || 'Tente novamente.');
+    return corpo;
+  }
+  const dinheiro = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  async function carregar() {
+    const [reembolsos, listas] = await Promise.all([
+      api('/api/admin/reembolsos'), api('/api/admin/listas')]);
+    $('login').hidden = true;
+    $('painel').hidden = false;
+    $('ministerios').value = listas.ministerios.join('\n');
+    $('tipos').value = listas.tipos.join('\n');
+    $('reembolsos').replaceChildren(...reembolsos.map(r => {
+      const a = document.createElement('article');
+      const titulo = document.createElement('p');
+      titulo.innerHTML = '<span class="valor"></span> · <b></b>';
+      titulo.querySelector('.valor').textContent = dinheiro(r.valor);
+      titulo.querySelector('b').textContent = r.responsavel;
+      const detalhes = document.createElement('p');
+      detalhes.textContent = `${r.data_despesa} · ${r.ministerio} · ${r.tipo}` +
+        (r.observacoes ? ` · ${r.observacoes}` : '');
+      const pix = document.createElement('p');
+      pix.textContent = 'Chave PIX: ' + r.chave_pix;
+      const img = document.createElement('img');
+      img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
+      a.append(titulo, detalhes, pix, img);
+      return a;
+    }));
+    if (!reembolsos.length) $('reembolsos').textContent = 'Nenhum reembolso ainda.';
+  }
+
+  $('login').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/login', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senha: $('senha').value }) });
+      aviso('Bem-vindo(a)!', true);
+      await carregar();
+    } catch (err) { aviso(err.message); }
+  };
+  // Se já houver sessão válida, entra direto
+  carregar().catch(() => {});
+
+  $('salvarListas').onclick = async () => {
+    try {
+      await api('/api/admin/listas', { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ministerios: $('ministerios').value.split('\n'),
+          tipos: $('tipos').value.split('\n') }) });
+      aviso('Listas salvas.', true);
+    } catch (err) { aviso(err.message); }
+  };
+
+  $('front').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/admin/front/edicoes',
+        { method: 'POST', body: new FormData($('front')) });
+      aviso(`Edição ${r.numero} enviada (${r.audios.join(', ')}).`, true);
+      $('front').reset();
+    } catch (err) { aviso(err.message); }
+  };
+</script>
+</body>
+</html>
