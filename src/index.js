@@ -558,7 +558,7 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 15 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 16 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);

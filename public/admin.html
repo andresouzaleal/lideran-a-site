@@ -84,6 +84,7 @@
   <div id="painel" hidden>
     <section id="secao-reembolsos" hidden>
     <h2>Reembolsos recebidos</h2>
+    <p style="color:#555;font-size:14px;margin:4px 0 10px">Envios ao PROVER: todos os dias às 7h e às 19h, inclusive fins de semana.</p>
     <a class="botao claro" href="/api/admin/export/reembolsos.csv">Exportar reembolsos (CSV)</a>
     <a class="botao claro" id="exportFrequencia" href="/api/admin/export/frequencia.csv" hidden>Exportar frequência (CSV)</a>
     <div id="reembolsos"></div>
@@ -119,7 +120,7 @@
     </form>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 15</p>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 16</p>
 </main>
 <div id="ampliacao" hidden role="dialog" aria-modal="true" aria-label="Comprovante ampliado">
   <div id="ampliacao-barra">
@@ -179,6 +180,19 @@
     ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
     : '';
 
+  // Próxima rodada de envio ao PROVER (7h e 19h, fuso de São Paulo).
+  function proximoEnvioProver() {
+    const partes = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo', hour: 'numeric', minute: 'numeric', hour12: false,
+    }).formatToParts(new Date());
+    const hora = Number(partes.find(p => p.type === 'hour').value) % 24;
+    const minuto = Number(partes.find(p => p.type === 'minute').value);
+    const agora = hora * 60 + minuto;
+    if (agora < 7 * 60) return 'hoje às 7h';
+    if (agora < 19 * 60) return 'hoje às 19h';
+    return 'amanhã às 7h';
+  }
+
   // Estado do envio ao PROVER + botão (só aparece para quem vê reembolsos:
   // perfis Geral e Secretária; a trava de verdade é no servidor).
   // Retorna o estado e o botão separados: o botão vai à direita do cartão.
@@ -187,7 +201,7 @@
     const estado = document.createElement('p');
     estado.className = 'prover ' + p.status;
     if (p.status === 'fila')
-      estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}).`;
+      estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}; próxima rodada ${proximoEnvioProver()}).`;
     else if (p.status === 'enviado')
       estado.textContent = `PROVER: enviado em ${dataHora(p.enviado_em)}` +
         (p.referencia ? ` · solicitação ${p.referencia}` : '') + '.';
