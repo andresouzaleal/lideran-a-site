@@ -55,7 +55,7 @@ const chamar = (env, caminho, opcoes = {}) =>
 const postJson = (env, caminho, dados, headers = {}) =>
   chamar(env, caminho, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
                          body: JSON.stringify(dados) });
-const admin = { "x-admin-password": SENHA };
+const admin = { "x-admin-user": "andre", "x-admin-password": SENHA };
 
 const FOTO = "data:image/jpeg;base64," + Buffer.from("foto-jpeg-falsa").toString("base64");
 const REEMBOLSO = { data: "2026-12-28", ministerio: "Louvor", tipo: "Alimentação",
@@ -150,8 +150,8 @@ async function subirEdicao(env, numero, tamanho = 100, headers = admin) {
   return chamar(env, "/api/admin/front/edicoes", { method: "POST", headers, body: form });
 }
 
-async function login(env, senha) {
-  const r = await postJson(env, "/api/admin/login", { senha });
+async function login(env, usuario, senha) {
+  const r = await postJson(env, "/api/admin/login", { usuario, senha });
   const corpo = await r.json().catch(() => ({}));
   const cookie = r.headers.get("Set-Cookie")?.split(";")[0];
   return { status: r.status, corpo, headers: cookie ? { Cookie: cookie } : {} };
@@ -177,11 +177,14 @@ test("admin sem senha ou com senha errada não acessa nada", async () => {
   for (const caminho of ["/api/admin/reembolsos", "/api/admin/export/reembolsos.csv",
                          "/api/admin/export/frequencia.csv", "/api/admin/listas"]) {
     assert.equal((await chamar(env, caminho)).status, 401, caminho);
-    assert.equal((await chamar(env, caminho, { headers: { "x-admin-password": "errada" } })).status, 401, caminho);
+    assert.equal((await chamar(env, caminho, { headers: { "x-admin-user": "andre", "x-admin-password": "errada" } })).status, 401, caminho);
+    // Senha sozinha, sem usuário, não identifica perfil nenhum
+    assert.equal((await chamar(env, caminho, { headers: { "x-admin-password": SENHA } })).status, 401, caminho);
   }
-  const loginRuim = await postJson(env, "/api/admin/login", { senha: "errada" });
+  const loginRuim = await postJson(env, "/api/admin/login", { usuario: "andre", senha: "errada" });
   assert.equal(loginRuim.status, 401);
-  const login = await postJson(env, "/api/admin/login", { senha: SENHA });
+  assert.equal((await loginRuim.json()).erro, "Usuário ou senha incorretos.");
+  const login = await postJson(env, "/api/admin/login", { usuario: "andre", senha: SENHA });
   assert.equal(login.status, 200);
   const cookie = login.headers.get("Set-Cookie").split(";")[0];
   assert.equal((await chamar(env, "/api/admin/reembolsos", { headers: { Cookie: cookie } })).status, 200);
@@ -209,31 +212,45 @@ test("terça-feira seguinte: quem envia na terça fica para a outra semana", () 
   assert.equal(proximaTerca(new Date("2026-12-27T15:00:00Z")), "2026-12-29");
 });
 
-test("login identifica os 3 perfis e a sessão devolve os acessos", async () => {
+test("login com usuário e senha identifica os 3 perfis e a sessão devolve os acessos", async () => {
   const env = ambiente();
   const casos = [
-    [SENHA, "geral", ["reembolsos", "frequencia", "listas", "front", "prover"]],
-    [SENHA_SECRETARIA, "secretaria", ["reembolsos"]],
-    [SENHA_MIDIAS, "midias", ["front"]],
+    ["andre", SENHA, "geral", ["reembolsos", "frequencia", "listas", "front", "prover"]],
+    ["cleide", SENHA_SECRETARIA, "secretaria", ["reembolsos"]],
+    ["sidao", SENHA_MIDIAS, "midias", ["front"]],
   ];
-  for (const [senha, perfil, acessos] of casos) {
-    const { status, corpo, headers } = await login(env, senha);
+  for (const [usuario, senha, perfil, acessos] of casos) {
+    const { status, corpo, headers } = await login(env, usuario, senha);
     assert.equal(status, 200, perfil);
     assert.equal(corpo.perfil, perfil);
+    assert.equal(corpo.usuario, usuario);
     assert.deepEqual(corpo.acessos, acessos);
     const sessao = await (await chamar(env, "/api/admin/sessao", { headers })).json();
     assert.equal(sessao.perfil, perfil);
-    // Header x-admin-password também resolve o perfil
+    // Headers x-admin-user + x-admin-password também resolvem o perfil
     const porHeader = await (await chamar(env, "/api/admin/sessao",
-      { headers: { "x-admin-password": senha } })).json();
+      { headers: { "x-admin-user": usuario, "x-admin-password": senha } })).json();
     assert.equal(porHeader.perfil, perfil);
+  }
+});
+
+test("usuário aceita maiúsculas, espaços e acento; desconhecido é 401 genérico", async () => {
+  const env = ambiente();
+  assert.equal((await login(env, " André ", SENHA)).corpo.perfil, "geral");
+  assert.equal((await login(env, "CLEIDE", SENHA_SECRETARIA)).corpo.perfil, "secretaria");
+  assert.equal((await login(env, "sidão", SENHA_MIDIAS)).corpo.perfil, "midias");
+  for (const [usuario, senha] of [["ninguem", SENHA], ["", SENHA], [undefined, SENHA],
+                                  ["andre", ""], ["andre", undefined]]) {
+    const r = await login(env, usuario, senha);
+    assert.equal(r.status, 401, String(usuario));
+    assert.equal(r.corpo.erro, "Usuário ou senha incorretos.");
   }
 });
 
 test("secretária só acessa reembolsos; resto é 403", async () => {
   const env = ambiente();
   await postJson(env, "/api/reembolsos", REEMBOLSO);
-  const { headers } = await login(env, SENHA_SECRETARIA);
+  const { headers } = await login(env, "cleide", SENHA_SECRETARIA);
   const lista = await chamar(env, "/api/admin/reembolsos", { headers });
   assert.equal(lista.status, 200);
   const [reembolso] = await lista.json();
@@ -254,7 +271,7 @@ test("secretária só acessa reembolsos; resto é 403", async () => {
 test("mídias só sobe NO FRONT; reembolsos/Pix/listas/frequência são 403", async () => {
   const env = ambiente();
   await postJson(env, "/api/reembolsos", REEMBOLSO);
-  const { headers } = await login(env, SENHA_MIDIAS);
+  const { headers } = await login(env, "sidao", SENHA_MIDIAS);
   assert.equal((await subirEdicao(env, 32, 100, headers)).status, 201);
   const edicoes = await chamar(env, "/api/admin/front/edicoes", { headers });
   assert.equal(edicoes.status, 200);
@@ -276,7 +293,7 @@ test("mídias só sobe NO FRONT; reembolsos/Pix/listas/frequência são 403", as
 test("geral acessa tudo", async () => {
   const env = ambiente();
   await postJson(env, "/api/reembolsos", REEMBOLSO);
-  const { headers } = await login(env, SENHA);
+  const { headers } = await login(env, "andre", SENHA);
   for (const caminho of ["/api/admin/reembolsos", "/api/admin/export/reembolsos.csv",
                          "/api/admin/export/frequencia.csv", "/api/admin/listas",
                          "/api/admin/front/edicoes"]) {
@@ -288,32 +305,39 @@ test("geral acessa tudo", async () => {
 test("perfil sem secret não entra, sem quebrar os demais", async () => {
   const env = ambiente();
   delete env.MIDIAS_PASSWORD;
-  assert.equal((await login(env, SENHA_MIDIAS)).status, 401);
-  assert.equal((await login(env, SENHA_SECRETARIA)).status, 200);
-  assert.equal((await login(env, SENHA)).status, 200);
+  assert.equal((await login(env, "sidao", SENHA_MIDIAS)).status, 401);
+  assert.equal((await login(env, "cleide", SENHA_SECRETARIA)).status, 200);
+  assert.equal((await login(env, "andre", SENHA)).status, 200);
 
   const semGeral = ambiente();
   delete semGeral.ADMIN_PASSWORD;
-  assert.equal((await login(semGeral, SENHA)).status, 401);
-  assert.equal((await login(semGeral, SENHA_SECRETARIA)).status, 200);
+  assert.equal((await login(semGeral, "andre", SENHA)).status, 401);
+  assert.equal((await login(semGeral, "cleide", SENHA_SECRETARIA)).status, 200);
 
   const semNenhum = ambiente();
   delete semNenhum.ADMIN_PASSWORD;
   delete semNenhum.SECRETARIA_PASSWORD;
   delete semNenhum.MIDIAS_PASSWORD;
-  assert.equal((await login(semNenhum, SENHA)).status, 503);
+  assert.equal((await login(semNenhum, "andre", SENHA)).status, 503);
   assert.equal((await chamar(semNenhum, "/api/admin/reembolsos")).status, 503);
 });
 
-test("senhas iguais: vence o maior privilégio; cookie adulterado é recusado", async () => {
+test("senhas iguais entre perfis: cada usuário só entra no próprio perfil", async () => {
   const env = ambiente();
   env.SECRETARIA_PASSWORD = SENHA;
-  assert.equal((await login(env, SENHA)).corpo.perfil, "geral");
+  env.MIDIAS_PASSWORD = SENHA;
+  assert.equal((await login(env, "andre", SENHA)).corpo.perfil, "geral");
+  assert.equal((await login(env, "cleide", SENHA)).corpo.perfil, "secretaria");
+  assert.equal((await login(env, "sidao", SENHA)).corpo.perfil, "midias");
+  // Senha do Geral (diferente da dela) com usuário cleide é recusada
   const env2 = ambiente();
-  env2.MIDIAS_PASSWORD = SENHA_SECRETARIA;
-  assert.equal((await login(env2, SENHA_SECRETARIA)).corpo.perfil, "secretaria");
+  const recusado = await login(env2, "cleide", SENHA);
+  assert.equal(recusado.status, 401);
+  assert.equal(recusado.corpo.erro, "Usuário ou senha incorretos.");
+  assert.equal((await login(env2, "sidao", SENHA_SECRETARIA)).status, 401);
+  assert.equal((await login(env2, "andre", SENHA_MIDIAS)).status, 401);
 
-  const { headers } = await login(ambiente(), SENHA_SECRETARIA);
+  const { headers } = await login(ambiente(), "cleide", SENHA_SECRETARIA);
   const adulterado = headers.Cookie.replace("=secretaria.", "=geral.");
   assert.notEqual(adulterado, headers.Cookie);
   assert.equal((await chamar(ambiente(), "/api/admin/reembolsos",
@@ -344,7 +368,7 @@ test("PROVER: reembolso novo nasce pendente, com centro de custos do ministério
 test("PROVER: Geral e Secretária enfileiram; segundo clique não duplica", async () => {
   const env = ambiente();
   const id = await criarReembolso(env);
-  const secretaria = (await login(env, SENHA_SECRETARIA)).headers;
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
   const primeira = await enfileirar(env, id, secretaria);
   assert.equal(primeira.status, 200);
   const estado1 = (await primeira.json()).prover;
@@ -363,12 +387,12 @@ test("PROVER: Geral e Secretária enfileiram; segundo clique não duplica", asyn
 test("PROVER: Mídias não enfileira nem vê a fila (403); sem senha é 401", async () => {
   const env = ambiente();
   const id = await criarReembolso(env);
-  const midias = (await login(env, SENHA_MIDIAS)).headers;
+  const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
   assert.equal((await enfileirar(env, id, midias)).status, 403);
   assert.equal((await chamar(env, "/api/admin/prover/fila", { headers: midias })).status, 403);
   assert.equal((await enfileirar(env, id, {})).status, 401);
   // Secretária enfileira, mas fila e resultado são só do Geral
-  const secretaria = (await login(env, SENHA_SECRETARIA)).headers;
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
   assert.equal((await enfileirar(env, id, secretaria)).status, 200);
   assert.equal((await chamar(env, "/api/admin/prover/fila", { headers: secretaria })).status, 403);
   const resultado = await postJson(env, `/api/admin/reembolsos/${id}/prover/resultado`,
@@ -417,8 +441,9 @@ test("PROVER: erro fica registrado e permite tentar de novo", async () => {
 // ---------- botão "Sair" (logout do painel) ----------
 test("logout limpa o cookie e a sessão antiga não autoriza mais", async () => {
   const env = ambiente();
-  for (const senha of [SENHA, SENHA_SECRETARIA, SENHA_MIDIAS]) {
-    const { headers } = await login(env, senha);
+  for (const [usuario, senha] of [["andre", SENHA], ["cleide", SENHA_SECRETARIA],
+                                   ["sidao", SENHA_MIDIAS]]) {
+    const { headers } = await login(env, usuario, senha);
     assert.equal((await chamar(env, "/api/admin/sessao", { headers })).status, 200);
     const sair = await chamar(env, "/api/admin/logout", { method: "POST", headers });
     assert.equal(sair.status, 200);
@@ -448,5 +473,5 @@ test("logout sem sessão (ou com cookie inválido) não quebra", async () => {
     assert.match(sair.headers.get("Set-Cookie"), /Max-Age=0/);
   }
   // E continua dando para entrar depois
-  assert.equal((await login(env, SENHA)).status, 200);
+  assert.equal((await login(env, "andre", SENHA)).status, 200);
 });

@@ -242,16 +242,16 @@ async function baixarAudio(env, request, audioId) {
   return respostaArquivo(arq);
 }
 
-// ---------- painel admin (3 perfis, um secret por perfil) ----------
-// A senha digitada identifica o perfil; a trava é por rota, no servidor.
-// Ordem = prioridade: se duas senhas forem iguais, vence o maior privilégio
-// (Geral > Secretária > Mídias) — por isso as senhas devem ser diferentes.
+// ---------- painel admin (3 perfis, usuário + senha) ----------
+// O usuário digitado identifica o perfil e a senha é validada contra o
+// secret daquele perfil — senhas iguais entre perfis não misturam acessos.
+// A trava é por rota, no servidor.
 const PERFIS = [
-  { id: "geral", nome: "Geral", secret: "ADMIN_PASSWORD",
+  { id: "geral", nome: "Geral", usuario: "andre", secret: "ADMIN_PASSWORD",
     acessos: ["reembolsos", "frequencia", "listas", "front", "prover"] },
-  { id: "secretaria", nome: "Secretária", secret: "SECRETARIA_PASSWORD",
+  { id: "secretaria", nome: "Secretária", usuario: "cleide", secret: "SECRETARIA_PASSWORD",
     acessos: ["reembolsos"] },
-  { id: "midias", nome: "Mídias", secret: "MIDIAS_PASSWORD",
+  { id: "midias", nome: "Mídias", usuario: "sidao", secret: "MIDIAS_PASSWORD",
     acessos: ["front"] },
 ];
 const b64url = (buf) =>
@@ -271,13 +271,18 @@ function igualSeguro(a, b) {
   return diff === 0;
 }
 
-// Perfil cuja senha confere, ou null. Perfil sem secret configurado
-// simplesmente não entra, sem quebrar os demais.
-function perfilDaSenha(env, senha) {
-  for (const perfil of PERFIS) {
-    if (env[perfil.secret] && igualSeguro(senha, env[perfil.secret])) return perfil;
-  }
-  return null;
+// Usuário sem acento, sem espaços nas pontas e sem diferenciar maiúsculas
+// (" André ", "CLEIDE" e "sidão" viram andre/cleide/sidao).
+const normalizarUsuario = (v) => String(v ?? "").trim().toLowerCase()
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+// Perfil só quando o par usuário+senha confere com o secret daquele
+// usuário. Senha certa com usuário errado (ou desconhecido) não entra.
+// Perfil sem secret configurado simplesmente não entra, sem quebrar os demais.
+function perfilDoLogin(env, usuario, senha) {
+  const perfil = PERFIS.find((p) => p.usuario === normalizarUsuario(usuario));
+  if (!perfil || !env[perfil.secret]) return null;
+  return igualSeguro(senha, env[perfil.secret]) ? perfil : null;
 }
 
 // Cookie: perfil.expira.assinatura, assinado com o secret do próprio
@@ -289,7 +294,8 @@ async function tokenAdmin(env, perfil) {
 }
 
 async function perfilAutorizado(env, request) {
-  const porHeader = perfilDaSenha(env, request.headers.get("x-admin-password"));
+  const porHeader = perfilDoLogin(env, request.headers.get("x-admin-user"),
+    request.headers.get("x-admin-password"));
   if (porHeader) return porHeader;
   const cookie = /(?:^|;\s*)lideranca_admin=([^;]+)/.exec(request.headers.get("Cookie") || "")?.[1];
   if (!cookie) return null;
@@ -317,14 +323,15 @@ async function exigirAdmin(env, request, acesso) {
   if (!algumSecretConfigurado(env))
     throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
   const perfil = await perfilAutorizado(env, request);
-  if (!perfil) throw new HttpError(401, "Senha incorreta ou sessão expirada.");
+  if (!perfil) throw new HttpError(401, "Usuário ou senha incorretos ou sessão expirada.");
   if (acesso && !perfil.acessos.includes(acesso))
     throw new HttpError(403, "Seu perfil não tem acesso a esta área.");
   return perfil;
 }
 
 const sessaoJson = (perfil) =>
-  ({ ok: true, perfil: perfil.id, nome: perfil.nome, acessos: perfil.acessos });
+  ({ ok: true, perfil: perfil.id, nome: perfil.nome, usuario: perfil.usuario,
+     acessos: perfil.acessos });
 
 // CSV no padrão do Excel brasileiro: ; como separador, BOM, decimal com vírgula
 function csv(linhas) {
@@ -551,7 +558,7 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 12 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 13 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
@@ -568,9 +575,9 @@ export default {
       if (caminho === "/api/admin/login" && metodo === "POST") {
         if (!algumSecretConfigurado(env))
           throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
-        const { senha } = await corpoJson(request);
-        const perfil = perfilDaSenha(env, senha);
-        if (!perfil) throw new HttpError(401, "Senha incorreta.");
+        const { usuario, senha } = await corpoJson(request);
+        const perfil = perfilDoLogin(env, usuario, senha);
+        if (!perfil) throw new HttpError(401, "Usuário ou senha incorretos.");
         return json(sessaoJson(perfil), 200, {
           "Set-Cookie": `${ADMIN_COOKIE}=${await tokenAdmin(env, perfil)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ADMIN_MAX_AGE}`,
         });

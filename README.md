@@ -4,19 +4,18 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência e
 NO FRONT), no mesmo padrão do curso de casais: código no GitHub, deploy
 automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 10 no ar em `lideranca.familiapenha.com.br`** (deploy em
+**Estado: versão 12 no ar em `lideranca.familiapenha.com.br`** (deploy em
 28/12/2026, Worker `lideran-a-site`, D1 `lideranca-db`, R2
-`lideranca-arquivos`). O app no Google Apps Script (versão 9) continua sendo
-o oficial até o André aprovar o corte. A **versão 12** (3 perfis de admin +
-botão "Enviar ao PROVER", abaixo) está construída e testada localmente,
-**aguardando os secrets novos, a migration 0002 e a aprovação de deploy do
-André** — não publicar antes disso nem antes da importação do histórico.
+`lideranca-arquivos`; André decidiu virar tudo para a Cloudflare, o antigo
+nunca esteve em produção). A **versão 13** (login do painel com usuário +
+senha, abaixo) está construída e testada localmente, **aguardando o deploy**
+— sem migration nova nem secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 12** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 13** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
 | Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
@@ -31,11 +30,17 @@ Pequena Família exige a Casa, totais da ata, NO FRONT com edições da maior
 para a menor e 3 áudios por edição (limite de 15 MB cada). Melhoria: o áudio
 agora toca por streaming (HTTP Range), sem baixar o arquivo inteiro em base64.
 
-### Painel admin (`/admin.html`) — 3 perfis (versão 11, na v12)
+### Painel admin (`/admin.html`) — 3 perfis, usuário + senha (versão 13)
 
-Login único: **a senha identifica o perfil**. A trava é no servidor, por
-rota (403 para perfil sem acesso) — a tela só mostra as seções do perfil e
-indica qual perfil entrou. Matriz aprovada pelo André em 28/12/2026:
+Login com **usuário e senha**: o usuário identifica o perfil e a senha é
+validada contra o secret daquele perfil. Usuários fixos, sem acento
+(maiúsculas, espaços nas pontas e acento são aceitos e normalizados):
+`andre` (Geral), `cleide` (Secretária) e `sidao` (Mídias). Senha certa com
+usuário errado — ou usuário desconhecido — recebe o mesmo 401 genérico
+"Usuário ou senha incorretos", sem revelar qual parte errou. A trava é no
+servidor, por rota (403 para perfil sem acesso) — a tela só mostra as
+seções do perfil e indica qual perfil entrou. Matriz aprovada pelo André
+em 28/12/2026:
 
 | Recurso | Geral (André) | Secretária (Cleide) | Mídias (Pr. Sidao) |
 |---|---|---|---|
@@ -46,13 +51,16 @@ indica qual perfil entrou. Matriz aprovada pelo André em 28/12/2026:
 | NO FRONT: ver edições e subir a semanal | ✅ | ❌ | ✅ |
 
 - Um secret por perfil, **só** na Cloudflare — nenhum valor no código nem
-  no repositório: `ADMIN_PASSWORD` (Geral, já existe),
-  `SECRETARIA_PASSWORD` e `MIDIAS_PASSWORD` (criar antes do deploy da v11).
+  no repositório: `ADMIN_PASSWORD` (andre/Geral),
+  `SECRETARIA_PASSWORD` (cleide) e `MIDIAS_PASSWORD` (sidao).
 - Perfil sem secret configurado simplesmente não entra, sem quebrar os
   demais. Sem nenhum secret, o painel responde que não está configurado.
-- **Senhas devem ser diferentes entre perfis.** Se forem iguais, vence o
-  maior privilégio (Geral > Secretária > Mídias) — determinístico, mas a
-  pessoa entraria com acesso maior que o dela.
+- **As senhas podem ser iguais entre perfis** (foi o caso no cadastro em
+  28/12/2026): como o perfil vem do usuário, cada um só entra no próprio
+  perfil mesmo com a mesma senha. Senhas diferentes continuam recomendadas.
+- Acesso programático (operação da fila do PROVER) usa os headers
+  `x-admin-user` + `x-admin-password` juntos — senha sozinha, sem usuário,
+  não identifica perfil nenhum.
 - A sessão (cookie de 12h) carrega o perfil assinado com o secret do
   próprio perfil; adulterar o perfil no cookie invalida a assinatura.
   Cookie antigo da versão 10 vale como Geral até expirar.
@@ -90,7 +98,7 @@ depois, pelo navegador no PROVER (login salvo do André):
 
 **Como a Lele opera a fila:**
 
-1. Listar `GET /api/admin/prover/fila` (senha do Geral) — vem da mais
+1. Listar `GET /api/admin/prover/fila` (usuário `andre` + senha do Geral) — vem da mais
    antiga para a mais nova, com valor, ministério, responsável, Pix,
    `foto_url` e `prover.centro_custos` já mapeado.
 2. No PROVER (Aplicativo → Reembolso), criar a solicitação: item **Valor**,
@@ -150,37 +158,37 @@ Cobrem: listas do seed, reembolso válido/inválido, foto no R2 e no fallback
 D1 (arquivo de 2,5 MB fatiado), ata de domingo e das demais atividades,
 Pequena Família sem Casa, NO FRONT ordenado com Range, admin sem senha/com
 senha errada/com login, exportação CSV, edição de listas, o cálculo da
-terça-feira, os 3 perfis de admin (login de cada um, 403 cruzados,
-secret ausente de um perfil, senhas iguais e cookie adulterado) e a fila
-do PROVER (enfileirar por Geral/Secretária, 403 para Mídias, idempotência,
-marcar enviado/erro, estado na listagem).
-Resultado na entrega da v12: **21/21 passando**.
+terça-feira, os 3 perfis de admin (login usuário+senha de cada um,
+senhas iguais entre perfis sem misturar acessos, senha certa com usuário
+errado, usuário desconhecido, maiúsculas/espaços/acento, 403 cruzados,
+secret ausente de um perfil e cookie adulterado), a fila do PROVER
+(enfileirar por Geral/Secretária, 403 para Mídias, idempotência, marcar
+enviado/erro, estado na listagem) e o botão Sair.
+Resultado na entrega da v13: **24/24 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar a versão 12 (perfis de admin + botão PROVER)
+## Como publicar a versão 13 (login usuário + senha)
 
-Pré-requisitos, nesta ordem — **o deploy falha se faltar secret declarado
-no `cloudflare.config.ts`** (foi o que aconteceu na v10):
+Sem migration nova e sem secret novo (os 3 secrets já existem em produção
+desde a v12; as senhas podem continuar iguais entre perfis).
 
-1. André cria os secrets **`SECRETARIA_PASSWORD`** e **`MIDIAS_PASSWORD`**
-   no Worker `lideran-a-site` (Configurações → Variáveis e segredos →
-   Adicionar → Segredo), com senhas diferentes da do Geral e entre si.
-   Senha nunca no chat nem no Git.
-2. Aplicar a **migration `0002_prover.sql`** no D1 `lideranca-db` de
-   produção (colunas do PROVER em `reembolsos`; não quebra dados
-   existentes, tudo nasce `pendente`).
-3. Com a aprovação do André (e a importação do histórico concluída), push
-   desta pasta para `andresouzaleal/lideran-a-site` na `main` — o Workers
-   Builds compila e implanta sozinho (deploy command já ajustado para
+1. Com a aprovação do André, push desta pasta para
+   `andresouzaleal/lideran-a-site` na `main` — o Workers Builds compila e
+   implanta sozinho (deploy command já ajustado para
    `npx cf deploy --prebuilt --force`).
-4. Conferência: rodapé **versão 12** no app e no painel; entrar com as 3
-   senhas e conferir que cada perfil só vê a sua área (Cleide sem NO
-   FRONT/listas, Sidao sem reembolsos/Pix); botão **Enviar ao PROVER**
-   visível para Geral/Secretária num reembolso de teste, enfileirando sem
-   duplicar no segundo clique.
+2. Conferência: rodapé **versão 13** no app e no painel; entrar com
+   `andre`, `cleide` e `sidao` (mesma senha, se for o caso) e conferir que
+   cada usuário só vê a sua área (Cleide sem NO FRONT/listas, Sidao sem
+   reembolsos/Pix); botão **Sair** voltando ao login.
+
+### Como foi publicada a versão 12 (histórico, 28/12/2026)
+
+Secrets `SECRETARIA_PASSWORD`/`MIDIAS_PASSWORD` criados pelo André,
+migration `0002_prover.sql` aplicada no D1 e deploy conferido no ar com
+rodapé versão 12.
 
 ## Como foi publicado (versão 10, histórico)
 

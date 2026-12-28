@@ -40,14 +40,17 @@
 <body>
 <main>
   <h1>Painel — Família Penha</h1>
-  <p>Reembolsos, listas e NO FRONT. A senha identifica o perfil de acesso.</p>
+  <p>Reembolsos, listas e NO FRONT. Entre com seu usuário e senha.</p>
   <div id="sessao" hidden>
     <p id="perfil"></p>
     <button type="button" id="sair" class="botao claro">Sair</button>
   </div>
 
   <form id="login">
-    <label for="senha">Senha do painel</label>
+    <label for="usuario">Usuário</label>
+    <input type="text" id="usuario" autocomplete="username" autocapitalize="none"
+           autocorrect="off" spellcheck="false" required>
+    <label for="senha">Senha</label>
     <input type="password" id="senha" autocomplete="current-password" required>
     <button type="submit">Entrar</button>
   </form>
@@ -91,7 +94,7 @@
     </form>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 12</p>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 13</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -204,6 +207,7 @@
     $('edicoes').replaceChildren();
     $('ministerios').value = '';
     $('tipos').value = '';
+    $('usuario').value = '';
     $('senha').value = '';
     $('front').reset();
     $('painel').hidden = true;
@@ -218,7 +222,7 @@
     try {
       const sessao = await api('/api/admin/login', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ senha: $('senha').value }) });
+        body: JSON.stringify({ usuario: $('usuario').value, senha: $('senha').value }) });
       aviso('Bem-vindo(a)!', true);
       await carregar(sessao);
     } catch (err) { aviso(err.message); }
