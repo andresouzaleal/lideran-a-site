@@ -4,18 +4,18 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência e
 NO FRONT), no mesmo padrão do curso de casais: código no GitHub, deploy
 automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 12 no ar em `lideranca.familiapenha.com.br`** (deploy em
-28/12/2026, Worker `lideran-a-site`, D1 `lideranca-db`, R2
-`lideranca-arquivos`; André decidiu virar tudo para a Cloudflare, o antigo
-nunca esteve em produção). A **versão 13** (login do painel com usuário +
-senha, abaixo) está construída e testada localmente, **aguardando o deploy**
-— sem migration nova nem secret novo.
+**Estado: versão 16 no ar em `lideranca.familiapenha.com.br`** (Worker
+`lideran-a-site`, D1 `lideranca-db`, R2 `lideranca-arquivos`; André decidiu
+virar tudo para a Cloudflare, o antigo nunca esteve em produção). A
+**versão 17** (edição de reembolso no painel, abaixo) está construída e
+testada localmente, **aguardando o deploy** — sem migration nova nem
+secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 13** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 17** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
 | Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
@@ -45,6 +45,7 @@ em 28/12/2026:
 | Recurso | Geral (André) | Secretária (Cleide) | Mídias (Pr. Sidao) |
 |---|---|---|---|
 | Reembolsos: ver, foto e Pix | ✅ | ✅ | ❌ |
+| Reembolsos: editar e reenviar ao PROVER | ✅ | ✅ | ❌ |
 | Exportar reembolsos (CSV) | ✅ | ✅ | ❌ |
 | Frequência/atas: exportar CSV | ✅ | ❌ | ❌ |
 | Listas de ministérios/tipos | ✅ | ❌ | ❌ |
@@ -121,6 +122,34 @@ antes de enviar esses (candidato natural é Administrativo, mas a regra de
 23/12/2026 é que despesa com ministério dono não vai para o
 Administrativo).
 
+### Edição de reembolso no painel — corrigir e sincronizar de novo (versão 17)
+
+Pedido do André em 28/12/2026: a Cleide precisa poder editar para
+sincronizar de novo, com o erro aparecendo na tela.
+
+- Botão **Editar** em cada reembolso (Geral e Secretária; Mídias não vê
+  reembolsos): formulário inline com data da despesa, ministério e tipo
+  (selects das listas), valor, observações, responsável e chave Pix.
+  A **foto não troca** nesta versão.
+- API: `PUT`/`PATCH /api/admin/reembolsos/:id` (trava no servidor: 403
+  Mídias, 401 sem sessão), com a mesma validação do envio público
+  (data válida, ministério/tipo das listas, valor > 0, responsável e Pix
+  obrigatórios) e mensagens específicas do que corrigir. Erro de
+  validação aparece dentro do formulário e não some até corrigir/cancelar.
+- Dois botões ao salvar: **Salvar** e **Salvar e enviar ao PROVER**
+  (`enviar_prover: true` no corpo) — o segundo corrige, limpa o erro e já
+  enfileira (`prover_status='fila'`) para a próxima rodada (7h/19h).
+- Item **na fila** editado mantém a fila e o horário original do pedido,
+  já com os dados novos. Item **com erro** salvo sem reenviar volta a
+  `pendente` com o erro limpo, pronto para o botão Enviar ao PROVER.
+- Item **já enviado** é **bloqueado** (409 no servidor, botão desabilitado
+  na tela): o que está no PROVER não pode divergir do painel; corrigir
+  depois do envio é manual, direto no PROVER.
+- **Erro em tela**: com `prover_status='erro'`, o cartão mostra caixa
+  destacada "Erro ao enviar ao PROVER: \<motivo\>" com orientação do que
+  corrigir conforme o motivo (centro de custos → conferir o ministério na
+  edição; Pix → conferir a chave; valor, foto etc.).
+
 ## Decisão de storage: R2, com fallback no D1
 
 Conferido na documentação da Cloudflare em 28/12/2026:
@@ -163,14 +192,16 @@ senhas iguais entre perfis sem misturar acessos, senha certa com usuário
 errado, usuário desconhecido, maiúsculas/espaços/acento, 403 cruzados,
 secret ausente de um perfil e cookie adulterado), a fila do PROVER
 (enfileirar por Geral/Secretária, 403 para Mídias, idempotência, marcar
-enviado/erro, estado na listagem) e o botão Sair.
-Resultado na entrega da v13: **24/24 passando**.
+enviado/erro, estado na listagem), o botão Sair e a edição de reembolso
+(Secretária/Geral editam, 403 Mídias, validação, salvar+enfileirar após
+erro, item enviado bloqueado, item na fila mantém a fila).
+Resultado na entrega da v17: **29/29 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar a versão 13 (login usuário + senha)
+## Como publicar a versão 17 (edição de reembolso no painel)
 
 Sem migration nova e sem secret novo (os 3 secrets já existem em produção
 desde a v12; as senhas podem continuar iguais entre perfis).
@@ -179,10 +210,10 @@ desde a v12; as senhas podem continuar iguais entre perfis).
    `andresouzaleal/lideran-a-site` na `main` — o Workers Builds compila e
    implanta sozinho (deploy command já ajustado para
    `npx cf deploy --prebuilt --force`).
-2. Conferência: rodapé **versão 13** no app e no painel; entrar com
-   `andre`, `cleide` e `sidao` (mesma senha, se for o caso) e conferir que
-   cada usuário só vê a sua área (Cleide sem NO FRONT/listas, Sidao sem
-   reembolsos/Pix); botão **Sair** voltando ao login.
+2. Conferência: rodapé **versão 17** no app e no painel; entrar como
+   `cleide`, editar um reembolso de teste e usar "Salvar e enviar ao
+   PROVER"; conferir a caixa de erro destacada num item com erro e o
+   botão Editar desabilitado num item já enviado.
 
 ### Como foi publicada a versão 12 (histórico, 28/12/2026)
 

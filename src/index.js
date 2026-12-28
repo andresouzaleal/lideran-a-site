@@ -145,16 +145,40 @@ async function lerListas(env) {
 }
 
 // ---------- reembolsos ----------
-async function enviarReembolso(env, p) {
+// Validação compartilhada entre o envio público e a edição no painel
+// (versão 17). Aceita os nomes do formulário público (data/obs/pix) e os
+// das colunas (data_despesa/observacoes/chave_pix). Mensagens específicas
+// para a Cleide saber o que corrigir na tela.
+async function validarDadosReembolso(env, p) {
   const listas = await lerListas(env);
-  const valor = Number(p?.valor);
-  const foto = /^data:image\/jpeg;base64,(.+)$/.exec(p?.foto || "");
+  const data = texto(p?.data ?? p?.data_despesa, 10);
+  const ministerio = texto(p?.ministerio, 80);
+  const tipo = texto(p?.tipo, 80);
+  const valorBruto = typeof p?.valor === "string" && p.valor.includes(",")
+    ? p.valor.trim().replace(/\./g, "").replace(",", ".") : p?.valor;
+  const valor = Math.round(Number(valorBruto) * 100) / 100;
   const responsavel = texto(p?.responsavel, 100);
-  const pix = texto(p?.pix, 100);
-  if (!dataValida(p?.data) || !responsavel || !pix || !foto || !(valor > 0) ||
-      !listas.ministerios.includes(p?.ministerio) || !listas.tipos.includes(p?.tipo)) {
-    throw new HttpError(422, "Confira os campos e tente novamente.");
-  }
+  const pix = texto(p?.pix ?? p?.chave_pix, 100);
+  if (!dataValida(data))
+    throw new HttpError(422, "Informe uma data da despesa válida.");
+  if (!listas.ministerios.includes(ministerio))
+    throw new HttpError(422, "Escolha um ministério da lista.");
+  if (!listas.tipos.includes(tipo))
+    throw new HttpError(422, "Escolha um tipo da lista.");
+  if (!Number.isFinite(valor) || !(valor > 0))
+    throw new HttpError(422, "Informe um valor maior que zero.");
+  if (!responsavel)
+    throw new HttpError(422, "Informe o responsável pelo reembolso.");
+  if (!pix)
+    throw new HttpError(422, "Informe a chave Pix do responsável.");
+  return { data, ministerio, tipo, valor, responsavel, pix,
+           observacoes: texto(p?.obs ?? p?.observacoes, 1000) };
+}
+
+async function enviarReembolso(env, p) {
+  const dados = await validarDadosReembolso(env, p);
+  const foto = /^data:image\/jpeg;base64,(.+)$/.exec(p?.foto || "");
+  if (!foto) throw new HttpError(422, "Envie a foto do comprovante.");
   if (foto[1].length > MAX_FOTO_B64) throw new HttpError(422, "A foto é grande demais.");
 
   const chave = `reembolsos/${crypto.randomUUID()}.jpg`;
@@ -162,8 +186,8 @@ async function enviarReembolso(env, p) {
   const r = await env.DB.prepare(
     `INSERT INTO reembolsos (enviado_em, data_despesa, ministerio, tipo, valor,
        observacoes, responsavel, foto_chave, chave_pix) VALUES (?,?,?,?,?,?,?,?,?)`
-  ).bind(nowIso(), p.data, p.ministerio, p.tipo, valor, texto(p.obs, 1000),
-         responsavel, chave, pix).run();
+  ).bind(nowIso(), dados.data, dados.ministerio, dados.tipo, dados.valor,
+         dados.observacoes, dados.responsavel, chave, dados.pix).run();
   return { ok: true, id: r.meta?.last_row_id ?? null, pagamento: proximaTerca() };
 }
 
@@ -447,6 +471,44 @@ async function adminResultadoProver(env, id, p) {
   return { ok: true, id, prover: estadoProver(await buscarReembolso(env, id)) };
 }
 
+// Edição de reembolso no painel (versão 17): Geral e Secretária corrigem
+// os dados para sincronizar de novo com o PROVER. A foto não troca nesta
+// versão. Item já enviado é bloqueado (409) — o que está no PROVER não
+// pode divergir do painel; corrigir depois do envio é manual no PROVER.
+// `enviar_prover: true` ("Salvar e enviar ao PROVER") enfileira e limpa o
+// erro. Item na fila editado mantém a fila e o horário original do pedido.
+// Item com erro salvo sem reenviar volta a "pendente" com o erro limpo,
+// pronto para o botão Enviar ao PROVER.
+async function adminEditarReembolso(env, id, p) {
+  const atual = await buscarReembolso(env, id);
+  if (atual.prover_status === "enviado")
+    throw new HttpError(409,
+      "Este reembolso já foi enviado ao PROVER e não pode ser editado aqui. " +
+      "Para corrigir, ajuste direto no PROVER.");
+  const dados = await validarDadosReembolso(env, p);
+  const enviar = p?.enviar_prover === true || p?.enviarProver === true;
+  let status = atual.prover_status || "pendente";
+  let solicitadoEm = atual.prover_solicitado_em || null;
+  if (enviar) {
+    if (status !== "fila") solicitadoEm = nowIso();
+    status = "fila";
+  } else if (status === "erro") {
+    status = "pendente";
+  }
+  await env.DB.prepare(
+    "UPDATE reembolsos SET data_despesa=?, ministerio=?, tipo=?, valor=?, " +
+    "observacoes=?, responsavel=?, chave_pix=?, prover_status=?, " +
+    "prover_solicitado_em=?, prover_erro='' WHERE id=?"
+  ).bind(dados.data, dados.ministerio, dados.tipo, dados.valor,
+         dados.observacoes, dados.responsavel, dados.pix,
+         status, solicitadoEm, id).run();
+  const r = await buscarReembolso(env, id);
+  return { ok: true, id,
+           reembolso: { ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`,
+                        prover: estadoProver(r) },
+           prover: estadoProver(r) };
+}
+
 async function adminReembolsos(env) {
   const { results } = await env.DB.prepare(
     "SELECT * FROM reembolsos ORDER BY enviado_em DESC, id DESC LIMIT 500"
@@ -558,7 +620,7 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 16 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 17 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
@@ -600,6 +662,13 @@ export default {
         if (m && metodo === "GET") {
           await exigirAdmin(env, request, "reembolsos");
           return adminFoto(env, request, Number(m[1]));
+        }
+        // Editar reembolso: Geral e Secretária (403 para Mídias).
+        m = /^\/api\/admin\/reembolsos\/(\d+)$/.exec(caminho);
+        if (m && (metodo === "PUT" || metodo === "PATCH")) {
+          await exigirAdmin(env, request, "reembolsos");
+          return json(await adminEditarReembolso(env, Number(m[1]),
+            await corpoJson(request)));
         }
         // Botão "Enviar ao PROVER": Geral e Secretária enfileiram.
         m = /^\/api\/admin\/reembolsos\/(\d+)\/prover$/.exec(caminho);

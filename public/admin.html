@@ -12,7 +12,7 @@
   h1 { font-size: 20px; } h2 { font-size: 17px; margin: 32px 0 8px;
        border-bottom: 2px solid #111; padding-bottom: 4px; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
-  input, textarea { width: 100%; font: inherit; background: #fff;
+  input, textarea, select { width: 100%; font: inherit; background: #fff;
        border: 1px solid #c9c9c5; border-radius: 10px; padding: 12px; min-height: 48px; }
   button, .botao { display: inline-block; font: inherit; font-weight: 600; min-height: 48px;
        border-radius: 10px; border: 1.5px solid #111; background: #111; color: #fff;
@@ -27,7 +27,20 @@
   article p { margin: 4px 0; font-size: 15px; }
   .cartao-topo { display: flex; align-items: flex-start; gap: 14px; }
   .cartao-dados { flex: 1 1 auto; min-width: 0; }
-  .cartao-acoes { flex: 0 0 auto; margin-left: auto; }
+  .cartao-acoes { flex: 0 0 auto; margin-left: auto; display: flex;
+       flex-direction: column; gap: 8px; align-items: stretch; }
+  .cartao-acoes button { margin-top: 0; white-space: nowrap; }
+  button.editar-botao { background: #fff; color: #111; }
+  .prover-erro-destaque { background: #fdecec; border: 1.5px solid #a40000;
+       border-radius: 10px; padding: 10px 12px; margin-top: 10px; color: #7a0000; }
+  .prover-erro-destaque p { margin: 2px 0; font-size: 14px; }
+  .prover-erro-destaque .orientacao { font-weight: 400; }
+  .form-editar { margin-top: 14px; border-top: 1px solid #e2e2de; padding-top: 4px; }
+  .form-editar .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  @media (max-width: 560px) { .form-editar .grade { grid-template-columns: 1fr; } }
+  .form-editar .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .erro-edicao { background: #fdecec; border: 1.5px solid #a40000; color: #7a0000;
+       border-radius: 10px; padding: 10px 12px; margin-top: 12px; font-weight: 600; }
   .valor { font-size: 20px; font-weight: 700; }
   .prover { margin-top: 10px; font-size: 14px; font-weight: 600; }
   .prover.fila { color: #b45309; } .prover.enviado { color: #15803d; }
@@ -120,7 +133,7 @@
     </form>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 16</p>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 17</p>
 </main>
 <div id="ampliacao" hidden role="dialog" aria-modal="true" aria-label="Comprovante ampliado">
   <div id="ampliacao-barra">
@@ -196,19 +209,46 @@
   // Estado do envio ao PROVER + botão (só aparece para quem vê reembolsos:
   // perfis Geral e Secretária; a trava de verdade é no servidor).
   // Retorna o estado e o botão separados: o botão vai à direita do cartão.
+  // Orientação de correção conforme o motivo do erro, para a Cleide saber
+  // o que ajustar na edição antes de sincronizar de novo.
+  function orientacaoErroProver(motivo) {
+    const m = String(motivo || '').toLowerCase();
+    if (m.includes('centro de custos') || m.includes('centro de custo'))
+      return 'Para corrigir: clique em Editar, confira o ministério (é ele que define o centro de custos no PROVER) e use “Salvar e enviar ao PROVER”. Se o ministério estiver certo, avise o André — pode faltar o centro de custos dele no PROVER.';
+    if (m.includes('pix'))
+      return 'Para corrigir: clique em Editar, confira a chave Pix do responsável e use “Salvar e enviar ao PROVER”.';
+    if (m.includes('valor'))
+      return 'Para corrigir: clique em Editar, confira o valor e use “Salvar e enviar ao PROVER”.';
+    if (m.includes('foto') || m.includes('comprovante') || m.includes('anexo'))
+      return 'O problema foi com a foto do comprovante. Confira em “Ver comprovante” e, se estiver ilegível, peça uma nova ao responsável e avise o André.';
+    return 'Para corrigir: clique em Editar, confira os dados e use “Salvar e enviar ao PROVER”. Se o erro continuar, avise o André com esta mensagem.';
+  }
+
   function blocoProver(r) {
     const p = r.prover || { status: 'pendente' };
-    const estado = document.createElement('p');
-    estado.className = 'prover ' + p.status;
-    if (p.status === 'fila')
-      estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}; próxima rodada ${proximoEnvioProver()}).`;
-    else if (p.status === 'enviado')
-      estado.textContent = `PROVER: enviado em ${dataHora(p.enviado_em)}` +
-        (p.referencia ? ` · solicitação ${p.referencia}` : '') + '.';
-    else if (p.status === 'erro')
-      estado.textContent = 'PROVER: erro no envio — ' + (p.erro || 'tente novamente.');
-    else
-      estado.textContent = 'PROVER: ainda não enviado.';
+    let estado;
+    if (p.status === 'erro') {
+      // Erro em destaque, com o motivo e o que fazer — não some da tela.
+      estado = document.createElement('div');
+      estado.className = 'prover-erro-destaque';
+      estado.setAttribute('role', 'alert');
+      const titulo = document.createElement('p');
+      titulo.textContent = 'Erro ao enviar ao PROVER: ' + (p.erro || 'tente novamente.');
+      const orientacao = document.createElement('p');
+      orientacao.className = 'orientacao';
+      orientacao.textContent = orientacaoErroProver(p.erro);
+      estado.append(titulo, orientacao);
+    } else {
+      estado = document.createElement('p');
+      estado.className = 'prover ' + p.status;
+      if (p.status === 'fila')
+        estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}; próxima rodada ${proximoEnvioProver()}).`;
+      else if (p.status === 'enviado')
+        estado.textContent = `PROVER: enviado em ${dataHora(p.enviado_em)}` +
+          (p.referencia ? ` · solicitação ${p.referencia}` : '') + '.';
+      else
+        estado.textContent = 'PROVER: ainda não enviado.';
+    }
     let botao = null;
     if (p.status === 'pendente' || p.status === 'erro') {
       botao = document.createElement('button');
@@ -306,6 +346,169 @@
     return caixa;
   }
 
+  // Listas públicas (ministérios/tipos) para os selects da edição — a rota
+  // /api/admin/listas é só do Geral, mas a Cleide também edita.
+  let listasCache = null;
+  async function listasPublicas() {
+    if (!listasCache) listasCache = await api('/api/listas');
+    return listasCache;
+  }
+
+  // Formulário de edição inline do reembolso (Geral e Secretária).
+  // "Salvar e enviar ao PROVER" corrige e já enfileira de novo; erro de
+  // validação aparece dentro do formulário e não some. A foto não troca
+  // nesta versão. Item já enviado não edita (botão desabilitado no cartão
+  // e trava 409 no servidor).
+  function blocoEditar(r) {
+    const caixa = document.createElement('div');
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'editar-botao';
+    botao.textContent = 'Editar';
+    const jaEnviado = (r.prover || {}).status === 'enviado';
+    if (jaEnviado) {
+      botao.disabled = true;
+      botao.title = 'Já enviado ao PROVER — para corrigir, ajuste direto no PROVER.';
+    }
+    botao.setAttribute('aria-expanded', 'false');
+    const formId = `editar-${r.id}`;
+    botao.setAttribute('aria-controls', formId);
+    const form = document.createElement('form');
+    form.id = formId;
+    form.className = 'form-editar';
+    form.hidden = true;
+
+    const campo = (rotulo, controle) => {
+      const wrap = document.createElement('div');
+      const label = document.createElement('label');
+      label.textContent = rotulo;
+      if (controle.id) label.htmlFor = controle.id;
+      wrap.append(label, controle);
+      return wrap;
+    };
+    const entrada = (tipo, id, valor) => {
+      const i = document.createElement('input');
+      i.type = tipo; i.id = id; i.value = valor ?? ''; i.required = true;
+      return i;
+    };
+    const selecao = (id, atual) => {
+      const s = document.createElement('select');
+      s.id = id; s.required = true;
+      const op = document.createElement('option');
+      op.value = atual; op.textContent = atual; op.selected = true;
+      s.append(op);
+      return s;
+    };
+
+    const fData = entrada('date', `editar-data-${r.id}`, r.data_despesa);
+    const fMinisterio = selecao(`editar-ministerio-${r.id}`, r.ministerio);
+    const fTipo = selecao(`editar-tipo-${r.id}`, r.tipo);
+    const fValor = entrada('number', `editar-valor-${r.id}`, r.valor);
+    fValor.step = '0.01'; fValor.min = '0.01'; fValor.inputMode = 'decimal';
+    const fResponsavel = entrada('text', `editar-responsavel-${r.id}`, r.responsavel);
+    fResponsavel.maxLength = 100;
+    const fPix = entrada('text', `editar-pix-${r.id}`, r.chave_pix);
+    fPix.maxLength = 100;
+    const fObs = document.createElement('textarea');
+    fObs.id = `editar-obs-${r.id}`; fObs.rows = 2; fObs.maxLength = 1000;
+    fObs.value = r.observacoes || '';
+
+    const grade = document.createElement('div');
+    grade.className = 'grade';
+    grade.append(
+      campo('Data da despesa', fData),
+      campo('Valor (R$)', fValor),
+      campo('Ministério', fMinisterio),
+      campo('Tipo', fTipo),
+      campo('Responsável', fResponsavel),
+      campo('Chave PIX', fPix),
+    );
+    const erro = document.createElement('div');
+    erro.className = 'erro-edicao';
+    erro.setAttribute('role', 'alert');
+    erro.hidden = true;
+    const botoes = document.createElement('div');
+    botoes.className = 'botoes';
+    const salvar = document.createElement('button');
+    salvar.type = 'submit';
+    salvar.className = 'botao claro';
+    salvar.textContent = 'Salvar';
+    const salvarEnviar = document.createElement('button');
+    salvarEnviar.type = 'submit';
+    salvarEnviar.textContent = 'Salvar e enviar ao PROVER';
+    const cancelar = document.createElement('button');
+    cancelar.type = 'button';
+    cancelar.className = 'botao claro';
+    cancelar.textContent = 'Cancelar';
+    botoes.append(salvar, salvarEnviar, cancelar);
+    form.append(grade, campo('Observações', fObs), erro, botoes);
+
+    let enviarAoSalvar = false;
+    salvar.onclick = () => { enviarAoSalvar = false; };
+    salvarEnviar.onclick = () => { enviarAoSalvar = true; };
+    cancelar.onclick = () => {
+      form.hidden = true;
+      botao.setAttribute('aria-expanded', 'false');
+      erro.hidden = true;
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      erro.hidden = true;
+      salvar.disabled = salvarEnviar.disabled = true;
+      try {
+        const resposta = await api(`/api/admin/reembolsos/${r.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            data: fData.value, ministerio: fMinisterio.value, tipo: fTipo.value,
+            valor: Number(fValor.value), obs: fObs.value,
+            responsavel: fResponsavel.value, pix: fPix.value,
+            enviar_prover: enviarAoSalvar,
+          }),
+        });
+        aviso(enviarAoSalvar
+          ? 'Reembolso corrigido e colocado na fila do PROVER.'
+          : 'Reembolso atualizado.', true);
+        await carregarReembolsos();
+      } catch (err) {
+        // Erro fica na tela, dentro do formulário, até corrigir ou cancelar.
+        erro.textContent = 'Não foi possível salvar: ' + err.message;
+        erro.hidden = false;
+        salvar.disabled = salvarEnviar.disabled = false;
+      }
+    };
+
+    botao.onclick = async () => {
+      const abrir = form.hidden;
+      form.hidden = !abrir;
+      botao.setAttribute('aria-expanded', String(abrir));
+      if (abrir && fMinisterio.options.length === 1) {
+        try {
+          const listas = await listasPublicas();
+          const preencher = (select, nomes) => {
+            const atual = select.value;
+            select.replaceChildren(...nomes.map(nome => {
+              const op = document.createElement('option');
+              op.value = nome; op.textContent = nome;
+              op.selected = nome === atual;
+              return op;
+            }));
+            if (!nomes.includes(atual)) {
+              const op = document.createElement('option');
+              op.value = atual; op.textContent = atual + ' (fora da lista atual)';
+              op.selected = true;
+              select.append(op);
+            }
+          };
+          preencher(fMinisterio, listas.ministerios);
+          preencher(fTipo, listas.tipos);
+        } catch { /* mantém só o valor atual; o servidor valida ao salvar */ }
+      }
+    };
+    caixa.append(form);
+    return { botao, caixa };
+  }
+
   async function carregarReembolsos() {
     const reembolsos = await api('/api/admin/reembolsos');
     $('reembolsos').replaceChildren(...reembolsos.map(r => {
@@ -320,19 +523,19 @@
       const pix = document.createElement('p');
       pix.textContent = 'Chave PIX: ' + r.chave_pix;
       const { estado, botao } = blocoProver(r);
+      const editar = blocoEditar(r);
       const dados = document.createElement('div');
       dados.className = 'cartao-dados';
       dados.append(titulo, detalhes, pix, estado);
       const topo = document.createElement('div');
       topo.className = 'cartao-topo';
       topo.append(dados);
-      if (botao) {
-        const acoes = document.createElement('div');
-        acoes.className = 'cartao-acoes';
-        acoes.append(botao);
-        topo.append(acoes);
-      }
-      a.append(topo, blocoComprovante(r));
+      const acoes = document.createElement('div');
+      acoes.className = 'cartao-acoes';
+      if (botao) acoes.append(botao);
+      acoes.append(editar.botao);
+      topo.append(acoes);
+      a.append(topo, editar.caixa, blocoComprovante(r));
       return a;
     }));
     if (!reembolsos.length) $('reembolsos').textContent = 'Nenhum reembolso ainda.';

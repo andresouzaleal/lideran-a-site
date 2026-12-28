@@ -475,3 +475,129 @@ test("logout sem sessão (ou com cookie inválido) não quebra", async () => {
   // E continua dando para entrar depois
   assert.equal((await login(env, "andre", SENHA)).status, 200);
 });
+
+// ---------- edição de reembolso no painel (versão 17) ----------
+const EDITADO = { data: "2026-12-27", ministerio: "Casais", tipo: "Outros",
+  valor: 55.9, obs: "Corrigido", responsavel: "Outra Pessoa", pix: "outra@exemplo.com" };
+const editar = (env, id, dados, headers, metodo = "PUT") =>
+  chamar(env, `/api/admin/reembolsos/${id}`, {
+    method: metodo, headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(dados),
+  });
+const buscar = async (env, id) =>
+  (await (await chamar(env, "/api/admin/reembolsos", { headers: admin })).json())
+    .find((r) => r.id === id);
+
+test("editar: Secretária e Geral corrigem os dados; foto não muda", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env);
+  const fotoAntes = (await buscar(env, id)).foto_chave;
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  const r = await editar(env, id, EDITADO, secretaria);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.equal(corpo.reembolso.ministerio, "Casais");
+  assert.equal(corpo.reembolso.valor, 55.9);
+  assert.equal(corpo.reembolso.chave_pix, "outra@exemplo.com");
+  assert.equal(corpo.prover.status, "pendente");
+  const depois = await buscar(env, id);
+  assert.equal(depois.data_despesa, "2026-12-27");
+  assert.equal(depois.tipo, "Outros");
+  assert.equal(depois.responsavel, "Outra Pessoa");
+  assert.equal(depois.observacoes, "Corrigido");
+  assert.equal(depois.foto_chave, fotoAntes);
+  // Geral também edita (PATCH), aceitando nomes das colunas e valor com vírgula
+  const r2 = await editar(env, id, {
+    data_despesa: "2026-12-26", ministerio: "Louvor", tipo: "Alimentação",
+    valor: "1.234,56", observacoes: "", responsavel: "Pessoa Teste",
+    chave_pix: "teste@exemplo.com",
+  }, admin, "PATCH");
+  assert.equal(r2.status, 200);
+  assert.equal((await buscar(env, id)).valor, 1234.56);
+});
+
+test("editar: Mídias é 403 e sem sessão é 401", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env);
+  const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
+  assert.equal((await editar(env, id, EDITADO, midias)).status, 403);
+  assert.equal((await editar(env, id, EDITADO, midias, "PATCH")).status, 403);
+  assert.equal((await editar(env, id, EDITADO, {})).status, 401);
+  assert.equal((await buscar(env, id)).ministerio, "Louvor");
+});
+
+test("editar: validação recusa valor inválido, ministério/tipo fora da lista e Pix vazio", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env);
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  for (const dados of [
+    { ...EDITADO, valor: 0 },
+    { ...EDITADO, valor: -10 },
+    { ...EDITADO, valor: "abc" },
+    { ...EDITADO, ministerio: "Inexistente" },
+    { ...EDITADO, tipo: "Inexistente" },
+    { ...EDITADO, pix: "" },
+    { ...EDITADO, responsavel: "" },
+    { ...EDITADO, data: "28/12/2026" },
+  ]) {
+    const r = await editar(env, id, dados, secretaria);
+    assert.equal(r.status, 422, JSON.stringify(dados));
+    assert.ok((await r.json()).erro);
+  }
+  const depois = await buscar(env, id);
+  assert.equal(depois.ministerio, "Louvor");
+  assert.equal(depois.valor, 123.45);
+});
+
+test("editar: salvar e enviar após erro enfileira de novo e limpa o erro", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env, { ...REEMBOLSO, ministerio: "Outros" });
+  await enfileirar(env, id, admin);
+  await postJson(env, `/api/admin/reembolsos/${id}/prover/resultado`,
+    { resultado: "erro", erro: "Centro de custos não definido para o ministério Outros" }, admin);
+  assert.equal((await buscar(env, id)).prover.status, "erro");
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  // Salvar sem enviar: volta a pendente, erro limpo, pronto para reenviar
+  const salvo = await editar(env, id, { ...EDITADO, ministerio: "Casais" }, secretaria);
+  assert.equal((await salvo.json()).prover.status, "pendente");
+  assert.equal((await buscar(env, id)).prover.erro, "");
+  // Erra de novo e agora salva já enviando: entra na fila com dados novos
+  await enfileirar(env, id, secretaria);
+  await postJson(env, `/api/admin/reembolsos/${id}/prover/resultado`,
+    { resultado: "erro", erro: "Pix inválida" }, admin);
+  const reenviado = await editar(env, id,
+    { ...EDITADO, ministerio: "Casais", enviar_prover: true }, secretaria);
+  assert.equal(reenviado.status, 200);
+  const prover = (await reenviado.json()).prover;
+  assert.equal(prover.status, "fila");
+  assert.equal(prover.erro, "");
+  assert.ok(prover.solicitado_em);
+  assert.equal(prover.centro_custos, "Casais");
+  const fila = await (await chamar(env, "/api/admin/prover/fila", { headers: admin })).json();
+  assert.equal(fila.length, 1);
+  assert.equal(fila[0].ministerio, "Casais");
+});
+
+test("editar: item já enviado é bloqueado (409); item na fila mantém a fila", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env);
+  await enfileirar(env, id, admin);
+  const naFila = await buscar(env, id);
+  const editadoNaFila = await editar(env, id, EDITADO, admin);
+  assert.equal(editadoNaFila.status, 200);
+  const proverFila = (await editadoNaFila.json()).prover;
+  assert.equal(proverFila.status, "fila");
+  assert.equal(proverFila.solicitado_em, naFila.prover.solicitado_em);
+  await postJson(env, `/api/admin/reembolsos/${id}/prover/resultado`,
+    { resultado: "enviado", referencia: "SOL-9" }, admin);
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  for (const headers of [admin, secretaria]) {
+    const r = await editar(env, id, { ...EDITADO, valor: 999 }, headers);
+    assert.equal(r.status, 409);
+    assert.match((await r.json()).erro, /já foi enviado ao PROVER/);
+  }
+  const depois = await buscar(env, id);
+  assert.equal(depois.valor, EDITADO.valor);
+  assert.equal(depois.prover.status, "enviado");
+  assert.equal(depois.prover.referencia, "SOL-9");
+});
