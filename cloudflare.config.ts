@@ -18,9 +18,14 @@ export default defineConfig({
       // linha: o Worker passa a guardar os arquivos em partes no D1.
       ARQUIVOS: bindings.r2({ name: "lideranca-arquivos" }),
       ASSETS: bindings.assets(),
-      // Senha do painel admin (/admin.html). O valor é definido fora do
-      // código, como secret na Cloudflare — nunca entra no repositório.
+      // Senhas do painel admin (/admin.html), uma por perfil: Geral
+      // (tudo), Secretária (só reembolsos) e Mídias (só NO FRONT).
+      // Os valores são definidos fora do código, como secrets na
+      // Cloudflare — nunca entram no repositório. Os três secrets
+      // precisam existir antes do deploy, senão a build falha.
       ADMIN_PASSWORD: bindings.secret(),
+      SECRETARIA_PASSWORD: bindings.secret(),
+      MIDIAS_PASSWORD: bindings.secret(),
       PUBLIC_BASE_URL: bindings.text("https://lideranca.familiapenha.com.br"),
     },
   },

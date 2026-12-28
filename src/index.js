@@ -2,7 +2,9 @@
 // Reembolsos, Controle de Frequência (ata) e NO FRONT, equivalentes à
 // versão Google Apps Script (v9), sem login para o público.
 // Bindings: DB (D1 lideranca-db), ARQUIVOS (R2 lideranca-arquivos, opcional),
-// ASSETS (static assets). Secret: ADMIN_PASSWORD (painel /admin.html).
+// ASSETS (static assets). Secrets do painel /admin.html, um por perfil:
+// ADMIN_PASSWORD (Geral), SECRETARIA_PASSWORD (Secretária) e
+// MIDIAS_PASSWORD (Mídias).
 // Sem o binding ARQUIVOS, fotos e áudios ficam em partes no próprio D1.
 
 const SALAS = ["bercario", "mini1", "mini2", "dois_a_tres", "quatro_a_seis", "sete_a_dez"];
@@ -240,7 +242,18 @@ async function baixarAudio(env, request, audioId) {
   return respostaArquivo(arq);
 }
 
-// ---------- painel admin (senha via secret ADMIN_PASSWORD) ----------
+// ---------- painel admin (3 perfis, um secret por perfil) ----------
+// A senha digitada identifica o perfil; a trava é por rota, no servidor.
+// Ordem = prioridade: se duas senhas forem iguais, vence o maior privilégio
+// (Geral > Secretária > Mídias) — por isso as senhas devem ser diferentes.
+const PERFIS = [
+  { id: "geral", nome: "Geral", secret: "ADMIN_PASSWORD",
+    acessos: ["reembolsos", "frequencia", "listas", "front", "prover"] },
+  { id: "secretaria", nome: "Secretária", secret: "SECRETARIA_PASSWORD",
+    acessos: ["reembolsos"] },
+  { id: "midias", nome: "Mídias", secret: "MIDIAS_PASSWORD",
+    acessos: ["front"] },
+];
 const b64url = (buf) =>
   btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -258,25 +271,60 @@ function igualSeguro(a, b) {
   return diff === 0;
 }
 
-async function tokenAdmin(env) {
+// Perfil cuja senha confere, ou null. Perfil sem secret configurado
+// simplesmente não entra, sem quebrar os demais.
+function perfilDaSenha(env, senha) {
+  for (const perfil of PERFIS) {
+    if (env[perfil.secret] && igualSeguro(senha, env[perfil.secret])) return perfil;
+  }
+  return null;
+}
+
+// Cookie: perfil.expira.assinatura, assinado com o secret do próprio
+// perfil — trocar o perfil no cookie invalida a assinatura.
+async function tokenAdmin(env, perfil) {
   const expira = Math.floor(Date.now() / 1000) + ADMIN_MAX_AGE;
-  return `${expira}.${await hmacHex(env.ADMIN_PASSWORD, `admin:${expira}`)}`;
+  const assinatura = await hmacHex(env[perfil.secret], `admin:${perfil.id}:${expira}`);
+  return `${perfil.id}.${expira}.${assinatura}`;
 }
 
-async function adminAutorizado(env, request) {
-  if (!env.ADMIN_PASSWORD) return false;
-  if (igualSeguro(request.headers.get("x-admin-password"), env.ADMIN_PASSWORD)) return true;
+async function perfilAutorizado(env, request) {
+  const porHeader = perfilDaSenha(env, request.headers.get("x-admin-password"));
+  if (porHeader) return porHeader;
   const cookie = /(?:^|;\s*)lideranca_admin=([^;]+)/.exec(request.headers.get("Cookie") || "")?.[1];
-  if (!cookie) return false;
-  const [expira, assinatura] = cookie.split(".");
-  if (!expira || Number(expira) < Date.now() / 1000) return false;
-  return igualSeguro(assinatura, await hmacHex(env.ADMIN_PASSWORD, `admin:${expira}`));
+  if (!cookie) return null;
+  const partes = cookie.split(".");
+  // Cookie antigo (versão 10, sem perfil): vale como Geral até expirar.
+  if (partes.length === 2 && env.ADMIN_PASSWORD) {
+    const [expira, assinatura] = partes;
+    if (Number(expira) >= Date.now() / 1000 &&
+        igualSeguro(assinatura, await hmacHex(env.ADMIN_PASSWORD, `admin:${expira}`)))
+      return PERFIS[0];
+    return null;
+  }
+  const [id, expira, assinatura] = partes;
+  const perfil = PERFIS.find((p) => p.id === id);
+  if (!perfil || !env[perfil.secret] || !expira || Number(expira) < Date.now() / 1000)
+    return null;
+  const esperada = await hmacHex(env[perfil.secret], `admin:${perfil.id}:${expira}`);
+  return igualSeguro(assinatura, esperada) ? perfil : null;
 }
 
-async function exigirAdmin(env, request) {
-  if (!env.ADMIN_PASSWORD) throw new HttpError(503, "Painel admin não configurado (falta o secret ADMIN_PASSWORD).");
-  if (!(await adminAutorizado(env, request))) throw new HttpError(401, "Senha incorreta ou sessão expirada.");
+const algumSecretConfigurado = (env) => PERFIS.some((p) => env[p.secret]);
+
+// Exige sessão válida e, se `acesso` for informado, o perfil com esse acesso.
+async function exigirAdmin(env, request, acesso) {
+  if (!algumSecretConfigurado(env))
+    throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
+  const perfil = await perfilAutorizado(env, request);
+  if (!perfil) throw new HttpError(401, "Senha incorreta ou sessão expirada.");
+  if (acesso && !perfil.acessos.includes(acesso))
+    throw new HttpError(403, "Seu perfil não tem acesso a esta área.");
+  return perfil;
 }
+
+const sessaoJson = (perfil) =>
+  ({ ok: true, perfil: perfil.id, nome: perfil.nome, acessos: perfil.acessos });
 
 // CSV no padrão do Excel brasileiro: ; como separador, BOM, decimal com vírgula
 function csv(linhas) {
@@ -296,11 +344,109 @@ const respostaCsv = (conteudo, nome) =>
     },
   });
 
+// ---------- fila de envio ao PROVER (versão 12) ----------
+// O botão "Enviar ao PROVER" só enfileira (prover_status: pendente → fila).
+// O envio em si é feito depois pela Lele via navegador no PROVER (módulo
+// Reembolso, item "Valor", foto como comprovante, Pix do responsável; como
+// só o André é solicitante cadastrado, entra em nome dele com o responsável
+// na descrição) e o resultado é registrado em /prover/resultado (só Geral).
+//
+// Ministério (app) → centro de custos (PROVER), pelos NOMES dos 20 centros
+// ativos reorganizados em 23/12/2026. Sem código/ID chutado: quem envia
+// escolhe o centro pelo nome na tela do PROVER. null = sem centro próprio
+// entre os ativos — confirmar com o André antes de enviar (candidato
+// natural é "Administrativo", mas despesa com ministério dono não vai para
+// o Administrativo, regra de 23/12/2026).
+export const CENTROS_CUSTO_PROVER = {
+  "Casais": "Casais",
+  "Cesta Básica": "Cesta Básica",
+  "Diaconia": null,
+  "Escola biblica": "Escola Bíblica",
+  "Governo": null,
+  "Homens": "Homens",
+  "Intercessão": "Intercessão",
+  "Jovens": "Jovens e Adolescentes",
+  "Limpeza": null,
+  "Louvor": "Louvor",
+  "Manutenção": null,
+  "Mulheres": "Mulheres",
+  "Pastores": null,
+  "Reforma": "Reforma Igreja",
+  "Outros": null,
+};
+export const centroCustoProver = (ministerio) =>
+  CENTROS_CUSTO_PROVER[ministerio] ?? null;
+
+const estadoProver = (r) => ({
+  status: r.prover_status || "pendente",
+  solicitado_em: r.prover_solicitado_em || null,
+  enviado_em: r.prover_enviado_em || null,
+  erro: r.prover_erro || "",
+  referencia: r.prover_referencia || "",
+  centro_custos: centroCustoProver(r.ministerio),
+});
+
+async function buscarReembolso(env, id) {
+  const r = await env.DB.prepare("SELECT * FROM reembolsos WHERE id=?").bind(id).first();
+  if (!r) throw new HttpError(404, "Reembolso não encontrado.");
+  return r;
+}
+
+// Enfileira para envio ao PROVER. Idempotente: já na fila ou já enviado
+// devolve o estado atual sem duplicar. Erro anterior pode reenfileirar.
+async function adminEnfileirarProver(env, id) {
+  const r = await buscarReembolso(env, id);
+  if (r.prover_status === "fila" || r.prover_status === "enviado")
+    return { ok: true, id, prover: estadoProver(r) };
+  await env.DB.prepare(
+    "UPDATE reembolsos SET prover_status='fila', prover_solicitado_em=?, " +
+    "prover_erro='' WHERE id=?"
+  ).bind(nowIso(), id).run();
+  return { ok: true, id, prover: estadoProver(await buscarReembolso(env, id)) };
+}
+
+// Fila aguardando envio, da mais antiga para a mais nova (só perfil Geral,
+// é a lista de trabalho da Lele para operar o PROVER pelo navegador).
+async function adminFilaProver(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM reembolsos WHERE prover_status='fila' " +
+    "ORDER BY prover_solicitado_em, id"
+  ).all();
+  return results.map((r) => ({
+    ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`, prover: estadoProver(r),
+  }));
+}
+
+// Registra o resultado do envio feito no PROVER (só perfil Geral; no futuro
+// pode ganhar um secret próprio do robô). Idempotente para já enviado.
+async function adminResultadoProver(env, id, p) {
+  const r = await buscarReembolso(env, id);
+  if (r.prover_status === "enviado")
+    return { ok: true, id, prover: estadoProver(r) };
+  if (r.prover_status !== "fila")
+    throw new HttpError(422, "Este reembolso não está na fila do PROVER.");
+  if (p?.resultado === "enviado") {
+    await env.DB.prepare(
+      "UPDATE reembolsos SET prover_status='enviado', prover_enviado_em=?, " +
+      "prover_referencia=?, prover_erro='' WHERE id=?"
+    ).bind(nowIso(), texto(p.referencia, 120), id).run();
+  } else if (p?.resultado === "erro") {
+    await env.DB.prepare(
+      "UPDATE reembolsos SET prover_status='erro', prover_erro=? WHERE id=?"
+    ).bind(texto(p.erro, 500) || "Erro no envio ao PROVER.", id).run();
+  } else {
+    throw new HttpError(422, "Resultado inválido: use 'enviado' ou 'erro'.");
+  }
+  return { ok: true, id, prover: estadoProver(await buscarReembolso(env, id)) };
+}
+
 async function adminReembolsos(env) {
   const { results } = await env.DB.prepare(
     "SELECT * FROM reembolsos ORDER BY enviado_em DESC, id DESC LIMIT 500"
   ).all();
-  return results.map((r) => ({ ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto` }));
+  return results.map((r) => ({
+    ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`, prover: estadoProver(r),
+  }));
 }
 
 async function adminFoto(env, request, id) {
@@ -316,9 +462,11 @@ async function adminExportReembolsos(env) {
   const { results } = await env.DB.prepare("SELECT * FROM reembolsos ORDER BY enviado_em, id").all();
   return respostaCsv(csv([
     ["Enviado em", "Data da despesa", "Ministério", "Tipo", "Valor (R$)",
-     "Observações", "Responsável", "Foto", "Chave PIX"],
+     "Observações", "Responsável", "Foto", "Chave PIX",
+     "PROVER (status)", "PROVER (enviado em)", "PROVER (referência)"],
     ...results.map((r) => [r.enviado_em, r.data_despesa, r.ministerio, r.tipo, r.valor,
-      r.observacoes, r.responsavel, r.foto_chave, r.chave_pix]),
+      r.observacoes, r.responsavel, r.foto_chave, r.chave_pix,
+      r.prover_status || "pendente", r.prover_enviado_em || "", r.prover_referencia || ""]),
   ]), "reembolsos.csv");
 }
 
@@ -403,7 +551,7 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 10 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 12 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
@@ -418,30 +566,76 @@ export default {
         return baixarAudio(env, request, Number(m[1]));
 
       if (caminho === "/api/admin/login" && metodo === "POST") {
-        if (!env.ADMIN_PASSWORD)
-          throw new HttpError(503, "Painel admin não configurado (falta o secret ADMIN_PASSWORD).");
+        if (!algumSecretConfigurado(env))
+          throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
         const { senha } = await corpoJson(request);
-        if (!igualSeguro(senha, env.ADMIN_PASSWORD)) throw new HttpError(401, "Senha incorreta.");
+        const perfil = perfilDaSenha(env, senha);
+        if (!perfil) throw new HttpError(401, "Senha incorreta.");
+        return json(sessaoJson(perfil), 200, {
+          "Set-Cookie": `${ADMIN_COOKIE}=${await tokenAdmin(env, perfil)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ADMIN_MAX_AGE}`,
+        });
+      }
+      // Sair: limpa o cookie da sessão. Idempotente — funciona mesmo sem
+      // sessão válida, para a tela sempre conseguir voltar ao login.
+      if (caminho === "/api/admin/logout" && metodo === "POST") {
         return json({ ok: true }, 200, {
-          "Set-Cookie": `${ADMIN_COOKIE}=${await tokenAdmin(env)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ADMIN_MAX_AGE}`,
+          "Set-Cookie": `${ADMIN_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
         });
       }
       if (caminho.startsWith("/api/admin/")) {
-        await exigirAdmin(env, request);
-        if (caminho === "/api/admin/reembolsos" && metodo === "GET")
+        if (caminho === "/api/admin/sessao" && metodo === "GET")
+          return json(sessaoJson(await exigirAdmin(env, request)));
+        if (caminho === "/api/admin/reembolsos" && metodo === "GET") {
+          await exigirAdmin(env, request, "reembolsos");
           return json(await adminReembolsos(env));
+        }
         m = /^\/api\/admin\/reembolsos\/(\d+)\/foto$/.exec(caminho);
-        if (m && metodo === "GET") return adminFoto(env, request, Number(m[1]));
-        if (caminho === "/api/admin/export/reembolsos.csv" && metodo === "GET")
+        if (m && metodo === "GET") {
+          await exigirAdmin(env, request, "reembolsos");
+          return adminFoto(env, request, Number(m[1]));
+        }
+        // Botão "Enviar ao PROVER": Geral e Secretária enfileiram.
+        m = /^\/api\/admin\/reembolsos\/(\d+)\/prover$/.exec(caminho);
+        if (m && metodo === "POST") {
+          await exigirAdmin(env, request, "reembolsos");
+          return json(await adminEnfileirarProver(env, Number(m[1])));
+        }
+        // Fila e registro do resultado: só o perfil Geral (operação da Lele).
+        if (caminho === "/api/admin/prover/fila" && metodo === "GET") {
+          await exigirAdmin(env, request, "prover");
+          return json(await adminFilaProver(env));
+        }
+        m = /^\/api\/admin\/reembolsos\/(\d+)\/prover\/resultado$/.exec(caminho);
+        if (m && metodo === "POST") {
+          await exigirAdmin(env, request, "prover");
+          return json(await adminResultadoProver(env, Number(m[1]), await corpoJson(request)));
+        }
+        if (caminho === "/api/admin/export/reembolsos.csv" && metodo === "GET") {
+          await exigirAdmin(env, request, "reembolsos");
           return adminExportReembolsos(env);
-        if (caminho === "/api/admin/export/frequencia.csv" && metodo === "GET")
+        }
+        if (caminho === "/api/admin/export/frequencia.csv" && metodo === "GET") {
+          await exigirAdmin(env, request, "frequencia");
           return adminExportFrequencia(env);
-        if (caminho === "/api/admin/listas" && metodo === "GET")
+        }
+        if (caminho === "/api/admin/listas" && metodo === "GET") {
+          await exigirAdmin(env, request, "listas");
           return json(await lerListas(env));
-        if (caminho === "/api/admin/listas" && metodo === "PUT")
+        }
+        if (caminho === "/api/admin/listas" && metodo === "PUT") {
+          await exigirAdmin(env, request, "listas");
           return json(await adminSalvarListas(env, await corpoJson(request)));
-        if (caminho === "/api/admin/front/edicoes" && metodo === "POST")
+        }
+        if (caminho === "/api/admin/front/edicoes" && metodo === "GET") {
+          await exigirAdmin(env, request, "front");
+          return json(await listarEdicoes(env));
+        }
+        if (caminho === "/api/admin/front/edicoes" && metodo === "POST") {
+          await exigirAdmin(env, request, "front");
           return json(await adminSubirEdicao(env, request), 201);
+        }
+        // Rota admin desconhecida: exige sessão antes de responder 404.
+        await exigirAdmin(env, request);
         throw new HttpError(404, "Não encontrado.");
       }
 

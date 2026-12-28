@@ -4,20 +4,23 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência e
 NO FRONT), no mesmo padrão do curso de casais: código no GitHub, deploy
 automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: construído e testado localmente, ainda NÃO publicado.** O app atual
-no Google Apps Script (versão 9) continua no ar e é o oficial até o André
-aprovar o corte. Nada aqui usa os dados reais: a migration só traz as listas
-de ministérios/tipos.
+**Estado: versão 10 no ar em `lideranca.familiapenha.com.br`** (deploy em
+28/12/2026, Worker `lideran-a-site`, D1 `lideranca-db`, R2
+`lideranca-arquivos`). O app no Google Apps Script (versão 9) continua sendo
+o oficial até o André aprovar o corte. A **versão 12** (3 perfis de admin +
+botão "Enviar ao PROVER", abaixo) está construída e testada localmente,
+**aguardando os secrets novos, a migration 0002 e a aprovação de deploy do
+André** — não publicar antes disso nem antes da importação do histórico.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 10** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 12** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
-| Banco | D1 `lideranca-db` (`migrations/0001_init.sql`) | Planilha "Reembolsos Família Penha" |
+| Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
-| Painel da secretaria/tesouraria | `public/admin.html`, senha no secret `ADMIN_PASSWORD` | Acesso à planilha |
+| Painel admin (3 perfis) | `public/admin.html`, um secret por perfil | Acesso à planilha |
 | Configuração | `cloudflare.config.ts` (cf), `vite.config.ts`, `package.json` | — |
 
 Regras preservadas da v9: campos obrigatórios e validação contra as listas,
@@ -28,19 +31,87 @@ Pequena Família exige a Casa, totais da ata, NO FRONT com edições da maior
 para a menor e 3 áudios por edição (limite de 15 MB cada). Melhoria: o áudio
 agora toca por streaming (HTTP Range), sem baixar o arquivo inteiro em base64.
 
-### Painel admin (`/admin.html`)
+### Painel admin (`/admin.html`) — 3 perfis (versão 11, na v12)
 
-Substitui o acesso que a Cleide/tesouraria têm hoje pela planilha:
+Login único: **a senha identifica o perfil**. A trava é no servidor, por
+rota (403 para perfil sem acesso) — a tela só mostra as seções do perfil e
+indica qual perfil entrou. Matriz aprovada pelo André em 28/12/2026:
 
-- lista os reembolsos com foto do comprovante e chave PIX;
-- exporta CSV de reembolsos e de frequência (padrão Excel brasileiro);
-- edita as listas de ministérios e tipos (vale na hora, sem publicar);
-- sobe uma nova edição do NO FRONT (número, nome e os 3 áudios; reenviar o
-  mesmo número substitui os áudios).
+| Recurso | Geral (André) | Secretária (Cleide) | Mídias (Pr. Sidao) |
+|---|---|---|---|
+| Reembolsos: ver, foto e Pix | ✅ | ✅ | ❌ |
+| Exportar reembolsos (CSV) | ✅ | ✅ | ❌ |
+| Frequência/atas: exportar CSV | ✅ | ❌ | ❌ |
+| Listas de ministérios/tipos | ✅ | ❌ | ❌ |
+| NO FRONT: ver edições e subir a semanal | ✅ | ❌ | ✅ |
 
-A senha fica **só** no secret `ADMIN_PASSWORD` da Cloudflare — não existe
-valor no código nem no repositório. Sem o secret, o painel responde que não
-está configurado.
+- Um secret por perfil, **só** na Cloudflare — nenhum valor no código nem
+  no repositório: `ADMIN_PASSWORD` (Geral, já existe),
+  `SECRETARIA_PASSWORD` e `MIDIAS_PASSWORD` (criar antes do deploy da v11).
+- Perfil sem secret configurado simplesmente não entra, sem quebrar os
+  demais. Sem nenhum secret, o painel responde que não está configurado.
+- **Senhas devem ser diferentes entre perfis.** Se forem iguais, vence o
+  maior privilégio (Geral > Secretária > Mídias) — determinístico, mas a
+  pessoa entraria com acesso maior que o dela.
+- A sessão (cookie de 12h) carrega o perfil assinado com o secret do
+  próprio perfil; adulterar o perfil no cookie invalida a assinatura.
+  Cookie antigo da versão 10 vale como Geral até expirar.
+- Botão **Sair** ao lado de "Perfil: …" (todos os perfis): chama
+  `POST /api/admin/logout`, que limpa o cookie da sessão e volta para a
+  tela de login apagando os dados exibidos. O logout é idempotente —
+  funciona mesmo com a sessão já expirada.
+- Exportações em CSV no padrão Excel brasileiro; listas editadas valem na
+  hora; reenviar o mesmo número de edição substitui os áudios enviados.
+
+### Botão "Enviar ao PROVER" — fila de envio (versão 12)
+
+Cada reembolso no painel mostra o estado do envio ao PROVER e, para os
+perfis **Geral e Secretária**, o botão **Enviar ao PROVER** (Mídias não vê
+reembolsos). O botão **só enfileira** — quem envia de verdade é a Lele,
+depois, pelo navegador no PROVER (login salvo do André):
+
+| Estado | Significado |
+|---|---|
+| `pendente` | Ainda não enviado; botão visível |
+| `fila` | Na fila, aguardando envio (com data/hora do pedido) |
+| `enviado` | Solicitação criada no PROVER (data/hora + referência) |
+| `erro` | Envio falhou, com a mensagem resumida; botão volta para tentar de novo |
+
+- Enfileirar é **idempotente**: clicar de novo com o item já na fila ou já
+  enviado devolve o estado atual, sem duplicar.
+- API: `POST /api/admin/reembolsos/:id/prover` (Geral/Secretária, 403 para
+  Mídias); `GET /api/admin/prover/fila` e
+  `POST /api/admin/reembolsos/:id/prover/resultado` **só perfil Geral** —
+  é por aí que a Lele opera (no futuro pode ganhar um secret próprio do
+  robô). A listagem de reembolsos e o CSV já trazem o estado do PROVER.
+- Controle no banco: colunas `prover_status`, `prover_solicitado_em`,
+  `prover_enviado_em`, `prover_erro` e `prover_referencia` em `reembolsos`
+  (migration `0002_prover.sql`, aplicar no deploy — ver abaixo).
+
+**Como a Lele opera a fila:**
+
+1. Listar `GET /api/admin/prover/fila` (senha do Geral) — vem da mais
+   antiga para a mais nova, com valor, ministério, responsável, Pix,
+   `foto_url` e `prover.centro_custos` já mapeado.
+2. No PROVER (Aplicativo → Reembolso), criar a solicitação: item **Valor**,
+   centro de custos do ministério, descrição com o responsável (só o André
+   é solicitante cadastrado, então entra em nome dele), foto do
+   comprovante anexada e dados financeiros com a chave Pix do responsável.
+3. Registrar o resultado: `POST .../prover/resultado` com
+   `{"resultado":"enviado","referencia":"<nº da solicitação>"}` ou
+   `{"resultado":"erro","erro":"<motivo resumido>"}`.
+4. Nunca marcar enviado sem a solicitação existir de verdade no PROVER.
+
+**Ministério → centro de custos do PROVER** (constante
+`CENTROS_CUSTO_PROVER` em `src/index.js`, pelos nomes dos 20 centros ativos
+reorganizados em 23/12/2026, sem IDs chutados): Casais, Cesta Básica,
+Escola biblica → Escola Bíblica, Homens, Intercessão, Jovens → Jovens e
+Adolescentes, Louvor, Mulheres e Reforma → Reforma Igreja têm centro
+próprio. Diaconia, Governo, Limpeza, Manutenção, Pastores e Outros estão
+`null` (sem centro próprio entre os ativos) — **confirmar com o André**
+antes de enviar esses (candidato natural é Administrativo, mas a regra de
+23/12/2026 é que despesa com ministério dono não vai para o
+Administrativo).
 
 ## Decisão de storage: R2, com fallback no D1
 
@@ -78,14 +149,40 @@ npm test   # node --test, D1 simulado com SQLite real + R2 falso, sem rede
 Cobrem: listas do seed, reembolso válido/inválido, foto no R2 e no fallback
 D1 (arquivo de 2,5 MB fatiado), ata de domingo e das demais atividades,
 Pequena Família sem Casa, NO FRONT ordenado com Range, admin sem senha/com
-senha errada/com login, exportação CSV, edição de listas e o cálculo da
-terça-feira. Resultado na entrega: **10/10 passando**.
+senha errada/com login, exportação CSV, edição de listas, o cálculo da
+terça-feira, os 3 perfis de admin (login de cada um, 403 cruzados,
+secret ausente de um perfil, senhas iguais e cookie adulterado) e a fila
+do PROVER (enfileirar por Geral/Secretária, 403 para Mídias, idempotência,
+marcar enviado/erro, estado na listagem).
+Resultado na entrega da v12: **21/21 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar (quando o André aprovar)
+## Como publicar a versão 12 (perfis de admin + botão PROVER)
+
+Pré-requisitos, nesta ordem — **o deploy falha se faltar secret declarado
+no `cloudflare.config.ts`** (foi o que aconteceu na v10):
+
+1. André cria os secrets **`SECRETARIA_PASSWORD`** e **`MIDIAS_PASSWORD`**
+   no Worker `lideran-a-site` (Configurações → Variáveis e segredos →
+   Adicionar → Segredo), com senhas diferentes da do Geral e entre si.
+   Senha nunca no chat nem no Git.
+2. Aplicar a **migration `0002_prover.sql`** no D1 `lideranca-db` de
+   produção (colunas do PROVER em `reembolsos`; não quebra dados
+   existentes, tudo nasce `pendente`).
+3. Com a aprovação do André (e a importação do histórico concluída), push
+   desta pasta para `andresouzaleal/lideran-a-site` na `main` — o Workers
+   Builds compila e implanta sozinho (deploy command já ajustado para
+   `npx cf deploy --prebuilt --force`).
+4. Conferência: rodapé **versão 12** no app e no painel; entrar com as 3
+   senhas e conferir que cada perfil só vê a sua área (Cleide sem NO
+   FRONT/listas, Sidao sem reembolsos/Pix); botão **Enviar ao PROVER**
+   visível para Geral/Secretária num reembolso de teste, enfileirando sem
+   duplicar no segundo clique.
+
+## Como foi publicado (versão 10, histórico)
 
 Mesmo caminho do `casais-site`:
 

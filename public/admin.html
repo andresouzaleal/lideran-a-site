@@ -26,13 +26,25 @@
        background: #f4f4f2; margin-top: 10px; }
   article p { margin: 4px 0; font-size: 15px; }
   .valor { font-size: 20px; font-weight: 700; }
+  .prover { margin-top: 10px; font-size: 14px; font-weight: 600; }
+  .prover.fila { color: #b45309; } .prover.enviado { color: #15803d; }
+  .prover.erro { color: #a40000; }
+  button.prover-botao { margin-top: 8px; }
+  button[disabled] { opacity: .55; cursor: default; }
+  #sessao { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #perfil { font-weight: 600; margin: 0; }
+  #sair { margin-top: 0; min-height: 40px; padding: 8px 14px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>Painel — Família Penha</h1>
-  <p>Reembolsos, listas e NO FRONT. Acesso da secretaria e da tesouraria.</p>
+  <p>Reembolsos, listas e NO FRONT. A senha identifica o perfil de acesso.</p>
+  <div id="sessao" hidden>
+    <p id="perfil"></p>
+    <button type="button" id="sair" class="botao claro">Sair</button>
+  </div>
 
   <form id="login">
     <label for="senha">Senha do painel</label>
@@ -42,11 +54,14 @@
   <div id="aviso" role="alert"></div>
 
   <div id="painel" hidden>
+    <section id="secao-reembolsos" hidden>
     <h2>Reembolsos recebidos</h2>
     <a class="botao claro" href="/api/admin/export/reembolsos.csv">Exportar reembolsos (CSV)</a>
-    <a class="botao claro" href="/api/admin/export/frequencia.csv">Exportar frequência (CSV)</a>
+    <a class="botao claro" id="exportFrequencia" href="/api/admin/export/frequencia.csv" hidden>Exportar frequência (CSV)</a>
     <div id="reembolsos"></div>
+    </section>
 
+    <section id="secao-listas" hidden>
     <h2>Listas do formulário</h2>
     <p>Um item por linha. Vale na hora, sem publicar nada.</p>
     <label for="ministerios">Ministérios</label>
@@ -54,7 +69,12 @@
     <label for="tipos">Tipos</label>
     <textarea id="tipos" rows="6"></textarea>
     <button type="button" id="salvarListas">Salvar listas</button>
+    </section>
 
+    <section id="secao-front" hidden>
+    <h2>NO FRONT</h2>
+    <p>Edições no ar:</p>
+    <ul id="edicoes"></ul>
     <h2>Nova edição do NO FRONT</h2>
     <form id="front">
       <label for="numero">Número da edição</label>
@@ -69,7 +89,9 @@
       <input type="file" id="oracao" name="oracao" accept="audio/*">
       <button type="submit">Enviar edição</button>
     </form>
+    </section>
   </div>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 12</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -82,13 +104,79 @@
   }
   const dinheiro = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-  async function carregar() {
-    const [reembolsos, listas] = await Promise.all([
-      api('/api/admin/reembolsos'), api('/api/admin/listas')]);
+  async function carregarEdicoes() {
+    const edicoes = await api('/api/admin/front/edicoes');
+    $('edicoes').replaceChildren(...edicoes.map(e => {
+      const li = document.createElement('li');
+      li.textContent = e.nome || `${e.numero} edição`;
+      return li;
+    }));
+    if (!edicoes.length) $('edicoes').textContent = 'Nenhuma edição ainda.';
+  }
+
+  // Mostra só as seções do perfil (a trava de verdade é no servidor).
+  async function carregar(sessao) {
+    sessao = sessao || await api('/api/admin/sessao');
+    const pode = acesso => sessao.acessos.includes(acesso);
     $('login').hidden = true;
     $('painel').hidden = false;
-    $('ministerios').value = listas.ministerios.join('\n');
-    $('tipos').value = listas.tipos.join('\n');
+    $('sessao').hidden = false;
+    $('perfil').textContent = `Perfil: ${sessao.nome}`;
+    $('secao-reembolsos').hidden = !pode('reembolsos');
+    $('exportFrequencia').hidden = !pode('frequencia');
+    $('secao-listas').hidden = !pode('listas');
+    $('secao-front').hidden = !pode('front');
+    if (pode('listas')) {
+      const listas = await api('/api/admin/listas');
+      $('ministerios').value = listas.ministerios.join('\n');
+      $('tipos').value = listas.tipos.join('\n');
+    }
+    if (pode('front')) await carregarEdicoes();
+    if (!pode('reembolsos')) return;
+    await carregarReembolsos();
+  }
+
+  const dataHora = iso => iso
+    ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    : '';
+
+  // Estado do envio ao PROVER + botão (só aparece para quem vê reembolsos:
+  // perfis Geral e Secretária; a trava de verdade é no servidor).
+  function blocoProver(r) {
+    const caixa = document.createElement('div');
+    const p = r.prover || { status: 'pendente' };
+    const estado = document.createElement('p');
+    estado.className = 'prover ' + p.status;
+    if (p.status === 'fila')
+      estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}).`;
+    else if (p.status === 'enviado')
+      estado.textContent = `PROVER: enviado em ${dataHora(p.enviado_em)}` +
+        (p.referencia ? ` · solicitação ${p.referencia}` : '') + '.';
+    else if (p.status === 'erro')
+      estado.textContent = 'PROVER: erro no envio — ' + (p.erro || 'tente novamente.');
+    else
+      estado.textContent = 'PROVER: ainda não enviado.';
+    caixa.append(estado);
+    if (p.status === 'pendente' || p.status === 'erro') {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'prover-botao';
+      botao.textContent = 'Enviar ao PROVER';
+      botao.onclick = async () => {
+        botao.disabled = true;
+        try {
+          await api(`/api/admin/reembolsos/${r.id}/prover`, { method: 'POST' });
+          aviso('Reembolso colocado na fila do PROVER.', true);
+          await carregarReembolsos();
+        } catch (err) { aviso(err.message); botao.disabled = false; }
+      };
+      caixa.append(botao);
+    }
+    return caixa;
+  }
+
+  async function carregarReembolsos() {
+    const reembolsos = await api('/api/admin/reembolsos');
     $('reembolsos').replaceChildren(...reembolsos.map(r => {
       const a = document.createElement('article');
       const titulo = document.createElement('p');
@@ -102,20 +190,37 @@
       pix.textContent = 'Chave PIX: ' + r.chave_pix;
       const img = document.createElement('img');
       img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
-      a.append(titulo, detalhes, pix, img);
+      a.append(titulo, detalhes, pix, blocoProver(r), img);
       return a;
     }));
     if (!reembolsos.length) $('reembolsos').textContent = 'Nenhum reembolso ainda.';
   }
 
+  // Sair: limpa o cookie no servidor e apaga tudo que estava na tela
+  // (reembolsos, Pix, fotos, listas e edições), voltando ao login.
+  $('sair').onclick = async () => {
+    try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
+    $('reembolsos').replaceChildren();
+    $('edicoes').replaceChildren();
+    $('ministerios').value = '';
+    $('tipos').value = '';
+    $('senha').value = '';
+    $('front').reset();
+    $('painel').hidden = true;
+    $('sessao').hidden = true;
+    $('perfil').textContent = '';
+    $('login').hidden = false;
+    aviso('Você saiu do painel.', true);
+  };
+
   $('login').onsubmit = async e => {
     e.preventDefault();
     try {
-      await api('/api/admin/login', { method: 'POST',
+      const sessao = await api('/api/admin/login', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ senha: $('senha').value }) });
       aviso('Bem-vindo(a)!', true);
-      await carregar();
+      await carregar(sessao);
     } catch (err) { aviso(err.message); }
   };
   // Se já houver sessão válida, entra direto
@@ -139,6 +244,7 @@
         { method: 'POST', body: new FormData($('front')) });
       aviso(`Edição ${r.numero} enviada (${r.audios.join(', ')}).`, true);
       $('front').reset();
+      await carregarEdicoes();
     } catch (err) { aviso(err.message); }
   };
 </script>
