@@ -22,14 +22,23 @@
   .erro { color: #a40000; } .ok { color: #15803d; }
   article { background: #fff; border-radius: 14px; padding: 14px; margin: 12px 0;
        box-shadow: 0 3px 12px rgba(0,0,0,.09); }
-  article img { width: 100%; max-height: 360px; object-fit: contain; border-radius: 10px;
+  article img { width: 100%; max-height: 480px; object-fit: contain; border-radius: 10px;
        background: #f4f4f2; margin-top: 10px; }
   article p { margin: 4px 0; font-size: 15px; }
+  .cartao-topo { display: flex; align-items: flex-start; gap: 14px; }
+  .cartao-dados { flex: 1 1 auto; min-width: 0; }
+  .cartao-acoes { flex: 0 0 auto; margin-left: auto; }
   .valor { font-size: 20px; font-weight: 700; }
   .prover { margin-top: 10px; font-size: 14px; font-weight: 600; }
   .prover.fila { color: #b45309; } .prover.enviado { color: #15803d; }
   .prover.erro { color: #a40000; }
-  button.prover-botao { margin-top: 8px; }
+  button.prover-botao { margin-top: 0; white-space: nowrap; }
+  button.ver-comprovante { margin-top: 10px; min-height: 40px; padding: 8px 14px;
+       background: #fff; color: #111; }
+  @media (max-width: 480px) {
+    .cartao-topo { flex-wrap: wrap; }
+    .cartao-acoes { margin-left: auto; }
+  }
   button[disabled] { opacity: .55; cursor: default; }
   #sessao { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #perfil { font-weight: 600; margin: 0; }
@@ -94,7 +103,7 @@
     </form>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 13</p>
+  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 14</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -145,8 +154,8 @@
 
   // Estado do envio ao PROVER + botão (só aparece para quem vê reembolsos:
   // perfis Geral e Secretária; a trava de verdade é no servidor).
+  // Retorna o estado e o botão separados: o botão vai à direita do cartão.
   function blocoProver(r) {
-    const caixa = document.createElement('div');
     const p = r.prover || { status: 'pendente' };
     const estado = document.createElement('p');
     estado.className = 'prover ' + p.status;
@@ -159,9 +168,9 @@
       estado.textContent = 'PROVER: erro no envio — ' + (p.erro || 'tente novamente.');
     else
       estado.textContent = 'PROVER: ainda não enviado.';
-    caixa.append(estado);
+    let botao = null;
     if (p.status === 'pendente' || p.status === 'erro') {
-      const botao = document.createElement('button');
+      botao = document.createElement('button');
       botao.type = 'button';
       botao.className = 'prover-botao';
       botao.textContent = 'Enviar ao PROVER';
@@ -173,8 +182,36 @@
           await carregarReembolsos();
         } catch (err) { aviso(err.message); botao.disabled = false; }
       };
-      caixa.append(botao);
     }
+    return { estado, botao };
+  }
+
+  // Comprovante recolhido: a foto só carrega/abre ao clicar em
+  // "Ver comprovante"; clicar de novo recolhe.
+  function blocoComprovante(r) {
+    const caixa = document.createElement('div');
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'ver-comprovante';
+    botao.textContent = 'Ver comprovante';
+    botao.setAttribute('aria-expanded', 'false');
+    const areaId = `comprovante-${r.id}`;
+    botao.setAttribute('aria-controls', areaId);
+    const area = document.createElement('div');
+    area.id = areaId;
+    area.hidden = true;
+    botao.onclick = () => {
+      const abrir = area.hidden;
+      if (abrir && !area.firstChild) {
+        const img = document.createElement('img');
+        img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
+        area.append(img);
+      }
+      area.hidden = !abrir;
+      botao.setAttribute('aria-expanded', String(abrir));
+      botao.textContent = abrir ? 'Ocultar comprovante' : 'Ver comprovante';
+    };
+    caixa.append(botao, area);
     return caixa;
   }
 
@@ -191,9 +228,20 @@
         (r.observacoes ? ` · ${r.observacoes}` : '');
       const pix = document.createElement('p');
       pix.textContent = 'Chave PIX: ' + r.chave_pix;
-      const img = document.createElement('img');
-      img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
-      a.append(titulo, detalhes, pix, blocoProver(r), img);
+      const { estado, botao } = blocoProver(r);
+      const dados = document.createElement('div');
+      dados.className = 'cartao-dados';
+      dados.append(titulo, detalhes, pix, estado);
+      const topo = document.createElement('div');
+      topo.className = 'cartao-topo';
+      topo.append(dados);
+      if (botao) {
+        const acoes = document.createElement('div');
+        acoes.className = 'cartao-acoes';
+        acoes.append(botao);
+        topo.append(acoes);
+      }
+      a.append(topo, blocoComprovante(r));
       return a;
     }));
     if (!reembolsos.length) $('reembolsos').textContent = 'Nenhum reembolso ainda.';
