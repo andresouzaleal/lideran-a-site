@@ -601,3 +601,62 @@ test("editar: item já enviado é bloqueado (409); item na fila mantém a fila",
   assert.equal(depois.prover.status, "enviado");
   assert.equal(depois.prover.referencia, "SOL-9");
 });
+
+// ---------- envio em lote ao PROVER (versão 21) ----------
+const enfileirarLote = (env, ids, headers) =>
+  postJson(env, "/api/admin/reembolsos/prover/lote", { ids }, headers);
+
+test("PROVER lote: Secretária enfileira vários de uma vez; fila/enviado/inexistente são ignorados com motivo", async () => {
+  const env = ambiente();
+  const pendente = await criarReembolso(env);
+  const comErro = await criarReembolso(env, { ...REEMBOLSO, responsavel: "Erro Exemplo" });
+  const naFila = await criarReembolso(env, { ...REEMBOLSO, responsavel: "Fila Exemplo" });
+  const enviado = await criarReembolso(env, { ...REEMBOLSO, responsavel: "Enviado Exemplo" });
+  await enfileirar(env, comErro, admin);
+  await postJson(env, `/api/admin/reembolsos/${comErro}/prover/resultado`,
+    { resultado: "erro", erro: "PROVER fora do ar" }, admin);
+  await enfileirar(env, naFila, admin);
+  const solicitadoFila = (await buscar(env, naFila)).prover.solicitado_em;
+  await enfileirar(env, enviado, admin);
+  await postJson(env, `/api/admin/reembolsos/${enviado}/prover/resultado`,
+    { resultado: "enviado", referencia: "SOL-77" }, admin);
+
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  // Id repetido conta uma vez só
+  const r = await enfileirarLote(env,
+    [pendente, comErro, naFila, enviado, 999999, pendente], secretaria);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.deepEqual(corpo.enfileirados, [pendente, comErro]);
+  assert.equal(corpo.total_enfileirados, 2);
+  assert.equal(corpo.total_ignorados, 3);
+  assert.deepEqual(corpo.ignorados, [
+    { id: naFila, motivo: "já está na fila" },
+    { id: enviado, motivo: "já enviado ao PROVER" },
+    { id: 999999, motivo: "não encontrado" },
+  ]);
+  assert.equal((await buscar(env, pendente)).prover.status, "fila");
+  const erroDepois = (await buscar(env, comErro)).prover;
+  assert.equal(erroDepois.status, "fila");
+  assert.equal(erroDepois.erro, "");
+  // Quem já estava na fila/enviado não muda (idempotente, sem duplicar)
+  assert.equal((await buscar(env, naFila)).prover.solicitado_em, solicitadoFila);
+  assert.equal((await buscar(env, enviado)).prover.referencia, "SOL-77");
+  const fila = await (await chamar(env, "/api/admin/prover/fila", { headers: admin })).json();
+  assert.equal(fila.length, 3);
+  // Reenviar o mesmo lote: tudo ignorado, nada duplica
+  const deNovo = await (await enfileirarLote(env, [pendente, comErro], admin)).json();
+  assert.equal(deNovo.total_enfileirados, 0);
+  assert.equal(deNovo.total_ignorados, 2);
+});
+
+test("PROVER lote: Mídias recebe 403, sem sessão 401 e lista inválida 422", async () => {
+  const env = ambiente();
+  const id = await criarReembolso(env);
+  const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
+  assert.equal((await enfileirarLote(env, [id], midias)).status, 403);
+  assert.equal((await enfileirarLote(env, [id], {})).status, 401);
+  for (const ids of [[], "x", [0], [-1], [1.5], ["1"], Array(201).fill(id)])
+    assert.equal((await enfileirarLote(env, ids, admin)).status, 422);
+  assert.equal((await buscar(env, id)).prover.status, "pendente");
+});

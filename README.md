@@ -4,18 +4,20 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência e
 NO FRONT), no mesmo padrão do curso de casais: código no GitHub, deploy
 automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 16 no ar em `lideranca.familiapenha.com.br`** (Worker
+**Estado: versão 17 no ar em `lideranca.familiapenha.com.br`** (Worker
 `lideran-a-site`, D1 `lideranca-db`, R2 `lideranca-arquivos`; André decidiu
 virar tudo para a Cloudflare, o antigo nunca esteve em produção). A
-**versão 17** (edição de reembolso no painel, abaixo) está construída e
-testada localmente, **aguardando o deploy** — sem migration nova nem
-secret novo.
+**versão 22** (v21 — seleção em lote ao PROVER — com os ajustes do
+André abaixo: caixinha leve, valor menor, colunas ordenáveis e
+checkbox inativa nos já enviados) está construída e testada
+localmente, **aguardando a aprovação do visual pelo André e o
+deploy** — sem migration nova nem secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 17** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 22** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
 | Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
@@ -150,6 +152,155 @@ sincronizar de novo, com o erro aparecendo na tela.
   corrigir conforme o motivo (centro de custos → conferir o ministério na
   edição; Pix → conferir a chave; valor, foto etc.).
 
+### Redesign desktop do painel admin (versão 18)
+
+Pedido do André em 28/12/2026, olhando o print da v17: "ainda estou muito
+insatisfeito com essa tela… seja criativo no layout… aproveitar melhor o
+espaço da tela… header… logo da igreja… sair no canto direito" — e o foco
+do admin é **apenas computador** (a tela pública continua celular).
+Redesign só visual do `public/admin.html`, sem mudar API nem comportamento:
+
+- **Header fixo** branco com a faixa colorida da identidade (verde/azul/
+  laranja/roxo, a mesma do app público): logo oficial Família Penha
+  (mesmo asset embutido no `index.html`), "Painel da Liderança", navegação
+  por âncoras conforme o perfil e, no **canto direito**, badge do perfil
+  logado + botão **Sair**.
+- **Largura ampla** (até 1440px): reembolsos em **grade de cartões**
+  (3 colunas no desktop, 2 em tela média, 1 se abrir pequeno — sem quebrar).
+- Cartão redesenhado: valor grande, responsável, **badge de estado do
+  PROVER** (Pendente cinza, Na fila âmbar, Enviado verde, Com erro
+  vermelho) + faixa lateral na cor do estado, chips de data/ministério/
+  tipo, Pix em caixa com botão **Copiar**, detalhe da fila/enviado, caixa
+  de erro destacada com orientação (como na v17), ações Enviar ao PROVER/
+  Tentar de novo + Editar e Ver comprovante recolhido com ampliação.
+  Ao editar, o cartão **alarga para 2 colunas** da grade.
+- **Resumo clicável** no topo (Todos/Pendentes/Na fila/Enviados/Com erro/
+  Valor total) que filtra a grade, mais **busca** por responsável,
+  ministério, tipo ou Pix — tudo na tela, sem API nova. Aviso das rodadas
+  7h/19h vira faixa destacada na seção.
+- Listas e NO FRONT em **duas colunas** (painéis lado a lado); login em
+  cartão central com logo e faixa da identidade; avisos viram toast no
+  canto inferior direito. Acessibilidade: foco visível, alvos ≥44px,
+  `aria-expanded`/`aria-pressed`/`role=alert` mantidos.
+- Previews locais com dados fictícios para aprovação do visual em
+  `../preview-v18/` (`painel-desktop.html`, `login-desktop.html`,
+  `editar-desktop.html`) — abrir no navegador do computador. Screenshot
+  automático não saiu: o Chromium da VM é bloqueado por política.
+
+### Ajustes do André no painel (versão 19)
+
+André aprovou header, estatísticas e busca da v18, mas pediu matar os
+cartões grandes ("imagina que eu tenha sessenta reembolsos pra fazer… uma
+média de cinquenta, sessenta reembolsos por mês… nesse método de card
+fica muito grande, muito ruim de ler") e adicionar filtros. Foco continua
+**apenas computador**. Só visual/tela, sem mudar API:
+
+- **Linhas fininhas**, uma por reembolso, com cabeçalho de colunas:
+  **valor** (à direita), **responsável**, **data da solicitação**,
+  **ministério · tipo** e **badge do estado PROVER**, com faixa lateral
+  na cor do estado. **Pix não aparece na linha.**
+- **Clicar na linha expande** a parte interna: datas (solicitação e
+  despesa), observações, Pix com botão **Copiar**, detalhe/erro do PROVER
+  (erro em destaque com orientação, como antes), **Enviar ao PROVER/
+  Tentar de novo**, **Editar** (formulário inline como na v17) e **Ver
+  comprovante** recolhido com ampliação. Linha aberta fica aberta ao
+  recarregar a lista; `aria-expanded`/`aria-controls` na linha.
+- **Filtros ao lado da busca**, todos combinando entre si e com as
+  estatísticas clicáveis (estado): **ministério**, **tipo** (opções a
+  partir dos dados carregados) e **período da solicitação** com
+  caixinhas de calendário (**de/até**, inclusivos). Contador mostra
+  "X de Y · R$ total do filtro" e há botão **Limpar filtros**.
+- **Exportar CSV respeita os filtros atuais**: o botão gera o CSV na tela
+  (mesmas colunas/formato do export do servidor, que continua na API)
+  só com os reembolsos visíveis no filtro.
+- Mantidos: header com logo/perfil/Sair à direita, estatísticas, aviso
+  7h/19h, login, listas/NO FRONT em duas colunas, perfis e funções.
+- Preview local com 15 reembolsos fictícios (estados misturados, uma
+  linha com erro já aberta) em `../preview-v19/painel-desktop.html`,
+  gerado a partir do próprio `admin.html` com `fetch` simulado — os
+  filtros funcionam no preview. Abrir no navegador do computador.
+
+### Ajustes do André no painel (versão 20)
+
+André aprovou a direção da v19 e pediu dois ajustes (28/12/2026). Só
+visual/tela, sem mudar API:
+
+- **Abas de verdade no header**: Reembolsos / Listas / NO FRONT não
+  aparecem mais todos numa página só com âncora — clicar numa aba mostra
+  **só** aquela seção, com a aba ativa destacada (`role=tablist`/
+  `aria-selected`). Perfis respeitados: Secretária só tem a aba
+  Reembolsos, Mídias só NO FRONT, Geral as três; ao logar, abre na
+  primeira seção do perfil. A frequência continua sendo só o botão de
+  exportar CSV dentro de Reembolsos (Geral). Sair limpa abas e seções.
+- **Estatísticas numa linha só**: os 6 boxes (Todos, Pendentes, Na fila,
+  Enviados, Com erro, Valor total) diminuíram pela metade e ficam lado
+  a lado numa única linha em qualquer largura de computador (sem o
+  quebra-quebra 3+3 de telas mais estreitas), continuando clicáveis
+  como filtro por estado.
+- Mantido todo o resto da v19: header, linhas fininhas expansíveis,
+  filtros, contador, CSV do filtro, aviso 7h/19h, login e funções.
+- Preview local com os mesmos 15 reembolsos fictícios em
+  `../preview-v20/painel-desktop.html` (abas e estatísticas funcionando
+  no preview).
+
+### Seleção em lote para o PROVER (versão 21)
+
+André aprovou a direção da v20 e pediu (28/12/2026) enviar vários
+reembolsos de uma vez, sem entrar um por um:
+
+- **Caixinha de marcação** no início de cada linha + **selecionar
+  todos** no cabeçalho da lista (marca só os visíveis/filtrados; estado
+  indeterminado quando a seleção é parcial). Clicar na caixinha não
+  abre a linha; clicar no resto da linha continua expandindo.
+- **Valor justificado à esquerda** na coluna dele (antes era à direita).
+- Ao marcar 1 ou mais, aparece em cima (entre as estatísticas e os
+  filtros) a **barra azul de seleção**: "N selecionado(s) · R$ total",
+  botão destacado **Enviar ao PROVER (N selecionados)** e **Limpar
+  seleção**. Filtrar tira da seleção quem saiu da tela — o lote nunca
+  inclui item escondido.
+- Endpoint novo `POST /api/admin/reembolsos/prover/lote` (`{ids: [...]}`,
+  1 a 200), mesma trava do botão individual (Geral e Secretária;
+  Mídias 403, sem sessão 401) e mesma idempotência: pendente e com
+  erro entram na fila para a próxima rodada (7h/19h); já na fila, já
+  enviado e id inexistente são **ignorados com motivo**, sem duplicar.
+  A tela mostra quantos foram enfileirados e quantos ignorados (e por
+  quê) e limpa a seleção.
+- Mantido todo o resto da v20: abas, estatísticas numa linha, linhas
+  fininhas, filtros, CSV do filtro, login e funções.
+- Preview local com os mesmos 15 reembolsos fictícios em
+  `../preview-v21/painel-desktop.html` — abre com 4 marcados (um já na
+  fila, para ver o aviso de ignorado) e a seleção em lote funciona no
+  preview, inclusive o envio simulado.
+
+### Ajustes finos da lista (versão 22)
+
+Feedback do André sobre a v21 (28/12/2026), só tela — nenhuma API muda:
+
+- **Caixinha de seleção branquinha e delicada**: 18px, fundo branco e
+  só a moldurinha cinza clara (a nativa era preta/pesada); marcada,
+  fica azul com o ✓ branco; parcial (selecionar todos) mostra o
+  traço. Vale também para o selecionar-todos do cabeçalho.
+- **Valor menor**: negrito mantido, fonte de 17,5px para 15px e peso
+  800 → 700, adequando à linha fininha.
+- **Cabeçalhos clicáveis para ordenar**: Valor (numérico),
+  Responsável (A→Z), Solicitação (data velha→nova), Ministério ·
+  Tipo (alfabético) e PROVER (pendente → com erro → na fila →
+  enviado). Primeiro clique crescente, segundo clique inverte
+  (Z→A, nova→velha…); setinha ▲/▼ marca a coluna ativa (↕ nas
+  demais). Ordenar combina com filtros, busca e seleção sem perder
+  os marcados; empate cai para o mais recente primeiro.
+- **Checkbox inativa nos já enviados** (verdinho): não dá para
+  selecionar de novo quem já foi ao PROVER — sem risco de reenvio
+  nem de erro. Decisão desta versão: quem já está **na fila** também
+  fica inativo (já vai na próxima rodada; selecionar não faria
+  nada). O selecionar-todos marca só os selecionáveis visíveis e
+  fica desabilitado quando não há nenhum; a barra de lote e o
+  endpoint continuam ignorando fila/enviado como segunda trava.
+- Preview local com os mesmos 15 reembolsos fictícios em
+  `../preview-v22/painel-desktop.html` — abre com 3 marcados
+  (selecionáveis) e a linha com erro expandida; ordenação e
+  checkboxes inativas funcionam no preview.
+
 ## Decisão de storage: R2, com fallback no D1
 
 Conferido na documentação da Cloudflare em 28/12/2026:
@@ -194,26 +345,37 @@ secret ausente de um perfil e cookie adulterado), a fila do PROVER
 (enfileirar por Geral/Secretária, 403 para Mídias, idempotência, marcar
 enviado/erro, estado na listagem), o botão Sair e a edição de reembolso
 (Secretária/Geral editam, 403 Mídias, validação, salvar+enfileirar após
-erro, item enviado bloqueado, item na fila mantém a fila).
-Resultado na entrega da v17: **29/29 passando**.
+erro, item enviado bloqueado, item na fila mantém a fila) e o envio em
+lote ao PROVER (vários de uma vez por Secretária/Geral, ignorados com
+motivo — já na fila, já enviado, inexistente —, id repetido contando
+uma vez, 403 Mídias, 401 sem sessão, lista inválida 422).
+Resultado na entrega da v22: **31/31 passando** (v22 é só tela, sem API nova).
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar a versão 17 (edição de reembolso no painel)
+## Como publicar a versão 22 (ajustes finos da lista)
 
 Sem migration nova e sem secret novo (os 3 secrets já existem em produção
 desde a v12; as senhas podem continuar iguais entre perfis).
 
-1. Com a aprovação do André, push desta pasta para
-   `andresouzaleal/lideran-a-site` na `main` — o Workers Builds compila e
-   implanta sozinho (deploy command já ajustado para
-   `npx cf deploy --prebuilt --force`).
-2. Conferência: rodapé **versão 17** no app e no painel; entrar como
-   `cleide`, editar um reembolso de teste e usar "Salvar e enviar ao
-   PROVER"; conferir a caixa de erro destacada num item com erro e o
-   botão Editar desabilitado num item já enviado.
+1. André aprova o visual no preview de `../preview-v22/`.
+2. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho (deploy command já ajustado
+   para `npx cf deploy --prebuilt --force`).
+3. Conferência no computador: rodapé **versão 22** no app e no painel;
+   header com logo, perfil e Sair no canto direito; abas mostrando só a
+   seção clicada (e só as do perfil); estatísticas compactas numa linha
+   só; linhas fininhas com caixinha branquinha e valor menor à
+   esquerda, checkbox inativa nos enviados (e nos da fila), cabeçalhos
+   clicáveis ordenando e invertendo (setinha na coluna ativa),
+   selecionar todos marcando só os selecionáveis visíveis, barra azul
+   de seleção com **Enviar ao PROVER (N selecionados)** enfileirando em
+   lote, linhas expandindo ao clicar (Pix só dentro), filtros de
+   ministério/tipo/período combinando com busca e estatísticas, limpar
+   filtros, CSV só do filtro, Editar e comprovante/ampliação
+   funcionando.
 
 ### Como foi publicada a versão 12 (histórico, 28/12/2026)
 

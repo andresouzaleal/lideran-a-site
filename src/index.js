@@ -436,6 +436,39 @@ async function adminEnfileirarProver(env, id) {
   return { ok: true, id, prover: estadoProver(await buscarReembolso(env, id)) };
 }
 
+// Enfileira vários de uma vez (versão 21, seleção em lote no painel).
+// Mesma trava/idempotência do botão individual: pendente e erro entram na
+// fila; já na fila ou já enviado é ignorado com o motivo, sem duplicar.
+// Id repetido conta uma vez só; id inexistente é ignorado com motivo.
+async function adminEnfileirarProverLote(env, p) {
+  const ids = Array.isArray(p?.ids) ? p.ids : null;
+  if (!ids || !ids.length || ids.length > 200 ||
+      ids.some((id) => !Number.isInteger(id) || id <= 0))
+    throw new HttpError(422, "Selecione de 1 a 200 reembolsos para enviar ao PROVER.");
+  const unicos = [...new Set(ids)];
+  const enfileirados = [];
+  const ignorados = [];
+  const agora = nowIso();
+  for (const id of unicos) {
+    const r = await env.DB.prepare("SELECT * FROM reembolsos WHERE id=?").bind(id).first();
+    if (!r) { ignorados.push({ id, motivo: "não encontrado" }); continue; }
+    if (r.prover_status === "fila") {
+      ignorados.push({ id, motivo: "já está na fila" }); continue;
+    }
+    if (r.prover_status === "enviado") {
+      ignorados.push({ id, motivo: "já enviado ao PROVER" }); continue;
+    }
+    await env.DB.prepare(
+      "UPDATE reembolsos SET prover_status='fila', prover_solicitado_em=?, " +
+      "prover_erro='' WHERE id=?"
+    ).bind(agora, id).run();
+    enfileirados.push(id);
+  }
+  return { ok: true, enfileirados, ignorados,
+           total_enfileirados: enfileirados.length,
+           total_ignorados: ignorados.length };
+}
+
 // Fila aguardando envio, da mais antiga para a mais nova (só perfil Geral,
 // é a lista de trabalho da Lele para operar o PROVER pelo navegador).
 async function adminFilaProver(env) {
@@ -620,7 +653,7 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 17 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 22 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
@@ -669,6 +702,11 @@ export default {
           await exigirAdmin(env, request, "reembolsos");
           return json(await adminEditarReembolso(env, Number(m[1]),
             await corpoJson(request)));
+        }
+        // Envio em lote ao PROVER (seleção no painel): Geral e Secretária.
+        if (caminho === "/api/admin/reembolsos/prover/lote" && metodo === "POST") {
+          await exigirAdmin(env, request, "reembolsos");
+          return json(await adminEnfileirarProverLote(env, await corpoJson(request)));
         }
         // Botão "Enviar ao PROVER": Geral e Secretária enfileiram.
         m = /^\/api\/admin\/reembolsos\/(\d+)\/prover$/.exec(caminho);

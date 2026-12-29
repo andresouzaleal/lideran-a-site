@@ -3,141 +3,437 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin — Família Penha</title>
+<title>Painel da Liderança — Família Penha</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #f4f4f2; color: #111;
-         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 20px; } h2 { font-size: 17px; margin: 32px 0 8px;
-       border-bottom: 2px solid #111; padding-bottom: 4px; }
-  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
-  input, textarea, select { width: 100%; font: inherit; background: #fff;
-       border: 1px solid #c9c9c5; border-radius: 10px; padding: 12px; min-height: 48px; }
-  button, .botao { display: inline-block; font: inherit; font-weight: 600; min-height: 48px;
-       border-radius: 10px; border: 1.5px solid #111; background: #111; color: #fff;
-       padding: 12px 18px; margin-top: 14px; text-decoration: none; cursor: pointer; }
-  .botao.claro { background: #fff; color: #111; }
-  #aviso { margin-top: 12px; font-weight: 600; }
-  .erro { color: #a40000; } .ok { color: #15803d; }
-  article { background: #fff; border-radius: 14px; padding: 14px; margin: 12px 0;
-       box-shadow: 0 3px 12px rgba(0,0,0,.09); }
-  article img { width: 100%; max-height: 480px; object-fit: contain; border-radius: 10px;
-       background: #f4f4f2; margin-top: 10px; }
-  article p { margin: 4px 0; font-size: 15px; }
-  .cartao-topo { display: flex; align-items: flex-start; gap: 14px; }
-  .cartao-dados { flex: 1 1 auto; min-width: 0; }
-  .cartao-acoes { flex: 0 0 auto; margin-left: auto; display: flex;
-       flex-direction: column; gap: 8px; align-items: stretch; }
-  .cartao-acoes button { margin-top: 0; white-space: nowrap; }
-  button.editar-botao { background: #fff; color: #111; }
-  .prover-erro-destaque { background: #fdecec; border: 1.5px solid #a40000;
-       border-radius: 10px; padding: 10px 12px; margin-top: 10px; color: #7a0000; }
-  .prover-erro-destaque p { margin: 2px 0; font-size: 14px; }
-  .prover-erro-destaque .orientacao { font-weight: 400; }
-  .form-editar { margin-top: 14px; border-top: 1px solid #e2e2de; padding-top: 4px; }
-  .form-editar .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-  @media (max-width: 560px) { .form-editar .grade { grid-template-columns: 1fr; } }
-  .form-editar .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
-  .erro-edicao { background: #fdecec; border: 1.5px solid #a40000; color: #7a0000;
-       border-radius: 10px; padding: 10px 12px; margin-top: 12px; font-weight: 600; }
-  .valor { font-size: 20px; font-weight: 700; }
-  .prover { margin-top: 10px; font-size: 14px; font-weight: 600; }
-  .prover.fila { color: #b45309; } .prover.enviado { color: #15803d; }
-  .prover.erro { color: #a40000; }
-  button.prover-botao { margin-top: 0; white-space: nowrap; }
-  button.ver-comprovante { margin-top: 10px; min-height: 40px; padding: 8px 14px;
-       background: #fff; color: #111; }
-  @media (max-width: 480px) {
-    .cartao-topo { flex-wrap: wrap; }
-    .cartao-acoes { margin-left: auto; }
+  :root {
+    --tinta: #141414; --cinza: #5c5c58; --fundo: #f3f2ee; --cartao: #fff;
+    --borda: #e4e2da; --verde: #15803d; --azul: #1d4ed8; --laranja: #ea580c;
+    --roxo: #7e22ce; --amarelo: #ffc61e; --ambar: #b45309; --vermelho: #a40000;
+    --sombra: 0 2px 6px rgba(20,20,20,.05), 0 12px 32px rgba(20,20,20,.07);
   }
-  button[disabled] { opacity: .55; cursor: default; }
-  article img { cursor: zoom-in; }
-  .dica-ampliar { color: #666; font-size: 13px; margin-top: 6px; }
-  /* Ampliação do comprovante em tela cheia (lightbox) */
-  #ampliacao { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92);
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--tinta); min-height: 100vh;
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; border-radius: 6px; }
+
+  /* ---------- header fixo ---------- */
+  header.topo { position: sticky; top: 0; z-index: 40; background: #fff;
+       border-bottom: 5px solid; box-shadow: 0 4px 18px rgba(20,20,20,.06);
+       border-image: linear-gradient(90deg, var(--verde) 25%, var(--azul) 25% 50%,
+                     var(--laranja) 50% 75%, var(--roxo) 75%) 1; }
+  .topo-interno { max-width: 1440px; margin: 0 auto; padding: 12px 36px;
+       display: flex; align-items: center; gap: 22px; }
+  .marca { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .marca img { width: 168px; height: auto; display: block; }
+  .marca .divisor { width: 1px; align-self: stretch; background: var(--borda); }
+  .marca h1 { font-size: 21px; margin: 0; letter-spacing: -.01em; white-space: nowrap; }
+  .marca p { margin: 1px 0 0; font-size: 13px; color: var(--cinza); white-space: nowrap; }
+  nav.abas { display: flex; gap: 6px; margin-left: auto; }
+  nav.abas button { background: none; border: 1.5px solid transparent; color: var(--tinta);
+       font-weight: 600; font-size: 15px; padding: 10px 18px; border-radius: 999px;
+       min-height: 44px; }
+  nav.abas button:hover { background: var(--fundo); box-shadow: none; }
+  nav.abas button.ativa { background: var(--tinta); color: #fff; }
+  nav.abas button.ativa:hover { background: var(--tinta); }
+  #sessao { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+  nav.abas:not([hidden]) + #sessao { margin-left: 0; }
+  #perfil { margin: 0; font-weight: 700; font-size: 14px; white-space: nowrap;
+       background: #eef6f0; color: var(--verde); border: 1.5px solid #bfe3cc;
+       border-radius: 999px; padding: 8px 16px; }
+  #sair { margin: 0; min-height: 44px; padding: 9px 20px; }
+
+  main { max-width: 1440px; margin: 0 auto; padding: 30px 36px 56px; }
+
+  /* ---------- botões e campos ---------- */
+  button, .botao { display: inline-flex; align-items: center; justify-content: center;
+       gap: 8px; font: inherit; font-weight: 600; min-height: 46px; border-radius: 12px;
+       border: 1.5px solid var(--tinta); background: var(--tinta); color: #fff;
+       padding: 10px 20px; text-decoration: none; cursor: pointer; white-space: nowrap;
+       transition: transform .08s ease, box-shadow .12s ease, background .12s ease; }
+  button:hover:not([disabled]), .botao:hover { box-shadow: 0 6px 16px rgba(20,20,20,.16); }
+  button:active:not([disabled]) { transform: translateY(1px); }
+  .botao.claro, button.claro { background: #fff; color: var(--tinta); border-color: #cfccc2; }
+  .botao.claro:hover, button.claro:hover { border-color: var(--tinta); }
+  button[disabled] { opacity: .45; cursor: default; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 16px 0 6px; }
+  input, textarea, select { width: 100%; font: inherit; color: inherit; background: #fff;
+       border: 1.5px solid #cfccc2; border-radius: 12px; padding: 11px 14px; min-height: 48px; }
+  input:hover, textarea:hover, select:hover { border-color: #a9a69b; }
+  textarea { resize: vertical; }
+
+  /* ---------- login ---------- */
+  .login-caixa { max-width: 460px; margin: 7vh auto 0; background: var(--cartao);
+       border: 1px solid var(--borda); border-radius: 22px; box-shadow: var(--sombra);
+       padding: 38px 40px 34px; position: relative; overflow: hidden; }
+  .login-caixa::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px;
+       background: linear-gradient(90deg, var(--verde) 25%, var(--azul) 25% 50%,
+                   var(--laranja) 50% 75%, var(--roxo) 75%); }
+  .login-caixa img { width: 230px; max-width: 80%; display: block; margin: 4px auto 10px; }
+  .login-caixa h2 { text-align: center; font-size: 21px; margin: 8px 0 2px; }
+  .login-caixa .sub { text-align: center; color: var(--cinza); font-size: 14px; margin: 0 0 12px; }
+  .login-caixa button[type=submit] { width: 100%; margin-top: 24px; min-height: 52px; font-size: 17px; }
+
+  /* ---------- aviso (toast) ---------- */
+  #aviso { position: fixed; right: 28px; bottom: 28px; z-index: 60; max-width: 420px;
+       font-weight: 600; border-radius: 14px; padding: 14px 18px; box-shadow: var(--sombra);
+       opacity: 0; pointer-events: none; transform: translateY(8px);
+       transition: opacity .18s ease, transform .18s ease; }
+  #aviso:not(:empty) { opacity: 1; transform: none; }
+  #aviso.erro { background: #fdecec; color: #7a0000; border: 1.5px solid var(--vermelho); }
+  #aviso.ok { background: #e9f7ee; color: #0d5c2a; border: 1.5px solid var(--verde); }
+
+  /* ---------- seções ---------- */
+  section { margin-bottom: 8px; }
+  .secao-cabeca { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap;
+       margin-bottom: 16px; }
+  .secao-cabeca h2 { font-size: 26px; margin: 0; letter-spacing: -.015em; }
+  .secao-cabeca .contagem { color: var(--cinza); font-size: 15px; padding-bottom: 3px; }
+  .secao-acoes { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+  .faixa-horario { display: flex; align-items: center; gap: 12px; background: #fff8e1;
+       border: 1.5px solid #f2d98c; border-radius: 14px; padding: 12px 18px;
+       font-size: 15px; margin-bottom: 18px; }
+  .faixa-horario svg { flex: none; }
+  .faixa-horario b { white-space: nowrap; }
+
+  /* ---------- resumo + filtro ---------- */
+  /* 6 boxes compactos numa linha só (pedido do André na v20) */
+  .resumo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+       gap: 10px; margin-bottom: 14px; }
+  .resumo button { background: var(--cartao); color: var(--tinta); border: 1.5px solid var(--borda);
+       border-radius: 12px; padding: 8px 14px; min-height: 0; text-align: left;
+       flex-direction: column; align-items: flex-start; gap: 0; white-space: normal;
+       min-width: 0; }
+  .resumo button:hover { border-color: #a9a69b; }
+  .resumo button.ativo { border-color: var(--tinta); box-shadow: var(--sombra); }
+  .resumo .numero { font-size: clamp(17px, 1.7vw, 23px); font-weight: 800;
+       letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
+  .resumo .rotulo { font-size: 11.5px; font-weight: 600; color: var(--cinza);
+       text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  .resumo .ponto { width: 10px; height: 10px; border-radius: 50%; display: inline-block;
+       margin-right: 6px; vertical-align: 1px; }
+  .ferramentas { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;
+       margin-bottom: 14px; }
+  .ferramentas .busca { flex: 1 1 300px; max-width: 420px; position: relative; }
+  .ferramentas .busca svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+  .ferramentas .busca input { padding-left: 44px; }
+  .filtro { display: flex; flex-direction: column; gap: 4px; }
+  .filtro > span { font-size: 12px; font-weight: 700; color: var(--cinza);
+       text-transform: uppercase; letter-spacing: .06em; }
+  .filtro select, .filtro input[type=date] { width: auto; min-height: 48px; }
+  .filtro select { min-width: 180px; max-width: 230px; }
+  .filtro input[type=date] { min-width: 158px; }
+  .ferramentas .limpar { min-height: 48px; }
+  .ferramentas .mostrando { color: var(--cinza); font-size: 14.5px; font-weight: 600;
+       margin-left: auto; padding-bottom: 13px; white-space: nowrap; }
+  /* barra de seleção em lote (v21): aparece ao marcar reembolsos */
+  .barra-lote { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+       background: #e8eefc; border: 1.5px solid var(--azul); border-radius: 14px;
+       padding: 10px 14px 10px 18px; margin-bottom: 14px; font-weight: 600; }
+  .barra-lote .selecionados { font-size: 15.5px; }
+  .barra-lote button.enviar-lote { background: var(--azul); border-color: var(--azul);
+       margin-left: auto; min-height: 48px; font-size: 16px; padding: 10px 24px; }
+  .barra-lote button.limpar-selecao { min-height: 48px; }
+
+  /* ---------- lista de linhas fininhas (v19: sem cartões grandes) ---------- */
+  #reembolsos { background: var(--cartao); border: 1px solid var(--borda);
+       border-radius: 16px; box-shadow: var(--sombra); overflow: hidden; }
+  .lista-cabeca, .linha-resumo { display: grid; align-items: center; gap: 16px;
+       grid-template-columns: 36px 132px minmax(180px, 1fr) 118px minmax(220px, 1.1fr) 168px 34px;
+       padding: 0 18px; }
+  .caixa-marcacao { display: flex; align-items: center; justify-content: center;
+       margin: 0; min-height: 44px; cursor: pointer; }
+  .caixa-marcacao:has(input:disabled) { cursor: default; }
+  /* caixinha branquinha, só a moldurinha (v22 — a nativa era preta/pesada) */
+  .caixa-marcacao input[type=checkbox] { appearance: none; -webkit-appearance: none;
+       width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0;
+       background: #fff; border: 1.5px solid #c4c1b6; border-radius: 5px;
+       cursor: pointer; flex: none; transition: border-color .12s ease, background .12s ease; }
+  .caixa-marcacao input[type=checkbox]:hover:not(:disabled) { border-color: var(--azul); }
+  .caixa-marcacao input[type=checkbox]:checked,
+  .caixa-marcacao input[type=checkbox]:indeterminate {
+       background-color: var(--azul); border-color: var(--azul);
+       background-repeat: no-repeat; background-position: center; }
+  .caixa-marcacao input[type=checkbox]:checked {
+       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+       background-size: 12px; }
+  .caixa-marcacao input[type=checkbox]:indeterminate {
+       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+       background-size: 12px; }
+  .caixa-marcacao input[type=checkbox]:disabled {
+       background: #f0efe9; border-color: #dddacf; cursor: not-allowed; opacity: .6; }
+  .lista-cabeca { min-height: 42px; background: var(--fundo); color: var(--cinza);
+       font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+       border-bottom: 1.5px solid var(--borda); }
+  .lista-cabeca .col-valor { text-align: left; }
+  /* cabeçalhos clicáveis para ordenar (v22) */
+  .lista-cabeca button.ordenar { background: none; border: none; color: inherit;
+       font: inherit; text-transform: inherit; letter-spacing: inherit;
+       min-height: 40px; padding: 4px 2px; border-radius: 6px;
+       justify-content: flex-start; gap: 5px; }
+  .lista-cabeca button.ordenar:hover { color: var(--tinta); box-shadow: none; }
+  .lista-cabeca button.ordenar .seta-ordem { font-size: 10px; opacity: .35; }
+  .lista-cabeca button.ordenar.ativa { color: var(--tinta); }
+  .lista-cabeca button.ordenar.ativa .seta-ordem { opacity: 1; color: var(--azul); }
+  article { border-bottom: 1px solid var(--borda); border-left: 5px solid #d8d5cb; }
+  article:last-child { border-bottom: none; }
+  article.st-fila { border-left-color: var(--amarelo); }
+  article.st-enviado { border-left-color: var(--verde); }
+  article.st-erro { border-left-color: var(--vermelho); }
+  article.aberta { background: #fbfaf7; }
+  article.selecionada { background: #eef3fe; }
+  article.selecionada.aberta { background: #e6edfd; }
+  .linha-resumo { min-height: 52px; padding-top: 4px; padding-bottom: 4px;
+       cursor: pointer; }
+  .linha-resumo:hover { background: #f6f5f0; }
+  article.selecionada .linha-resumo:hover { background: #e2eafd; }
+  .linha-resumo .valor { font-size: 15px; font-weight: 700; letter-spacing: -.015em;
+       text-align: left; white-space: nowrap; }
+  .linha-resumo .responsavel { font-size: 15.5px; font-weight: 600; min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linha-resumo .data { font-size: 14.5px; color: var(--cinza); white-space: nowrap; }
+  .linha-resumo .classificacao { font-size: 14.5px; min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linha-resumo .classificacao .tipo { color: var(--cinza); }
+  .badge { justify-self: start; font-size: 13px; font-weight: 700;
+       border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+  .badge.pendente { background: #efeee9; color: #55534b; }
+  .badge.fila { background: #fdf0d3; color: #8a4d03; }
+  .badge.enviado { background: #e2f4e8; color: #0d5c2a; }
+  .badge.erro { background: #fde3e3; color: #8a0000; }
+  button.seta { justify-self: center; color: var(--cinza); font-size: 15px;
+       background: none; border: none; border-radius: 8px; min-height: 44px;
+       min-width: 34px; padding: 0; transition: transform .15s ease; }
+  button.seta:hover { box-shadow: none; color: var(--tinta); }
+  article.aberta .linha-resumo .seta { transform: rotate(180deg); }
+  .linha-detalhe { padding: 4px 18px 18px 218px; }
+  .detalhe-grade { display: grid; grid-template-columns: minmax(320px, 1.2fr) minmax(280px, .8fr);
+       gap: 8px 36px; align-items: start; }
+  @media (max-width: 900px) { .detalhe-grade { grid-template-columns: 1fr; }
+       .linha-detalhe { padding-left: 18px; }
+       .lista-cabeca, .linha-resumo { grid-template-columns: 36px 110px 1fr 150px 30px; }
+       .lista-cabeca .col-data, .lista-cabeca .col-class,
+       .linha-resumo .data, .linha-resumo .classificacao { display: none; } }
+  .detalhe-datas { color: var(--cinza); font-size: 14px; margin: 8px 0 0; }
+  .obs { color: var(--cinza); font-size: 14.5px; margin: 10px 0 0; overflow-wrap: anywhere; }
+  .pix-linha { display: flex; align-items: center; gap: 10px; margin-top: 12px;
+       background: #fff; border: 1px dashed #cfccc2; border-radius: 12px;
+       padding: 7px 7px 7px 14px; max-width: 560px; }
+  .pix-linha .rotulo { font-size: 12px; font-weight: 700; color: var(--cinza);
+       text-transform: uppercase; letter-spacing: .06em; flex: none; }
+  .pix-linha .chave { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+       font-size: 14.5px; overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
+  .pix-linha button { min-height: 38px; padding: 6px 14px; font-size: 14px; border-radius: 9px; }
+  .prover-detalhe { font-size: 14.5px; margin: 12px 0 0; }
+  .prover-detalhe.fila { color: var(--ambar); font-weight: 600; }
+  .prover-detalhe.enviado { color: var(--verde); font-weight: 600; }
+  .prover-erro-destaque { background: #fdecec; border: 1.5px solid var(--vermelho);
+       border-radius: 12px; padding: 13px 15px; margin-top: 12px; color: #7a0000; }
+  .prover-erro-destaque p { margin: 2px 0; font-size: 14.5px; }
+  .prover-erro-destaque .orientacao { font-weight: 400; }
+  .cartao-acoes { display: flex; gap: 10px; margin-top: 12px; }
+  .cartao-acoes .prover-botao { flex: 1 1 auto; }
+  .cartao-acoes .editar-botao { flex: 0 0 auto; }
+  button.ver-comprovante { width: 100%; margin-top: 10px; min-height: 44px;
+       background: #fff; color: var(--tinta); border-color: #cfccc2; }
+  button.ver-comprovante:hover { border-color: var(--tinta); }
+  article img.comprovante { width: 100%; max-height: 520px; object-fit: contain;
+       border-radius: 12px; background: var(--fundo); margin-top: 12px; cursor: zoom-in;
+       border: 1px solid var(--borda); }
+  .dica-ampliar { color: var(--cinza); font-size: 13px; margin: 6px 0 0; text-align: center; }
+  .vazio { text-align: center; color: var(--cinza); padding: 44px 24px; font-size: 16.5px; }
+  @media (max-width: 720px) {
+       main { padding: 20px 16px 44px; } .topo-interno { padding: 10px 16px; gap: 12px; }
+       .marca p { display: none; } .marca img { width: 128px; } }
+
+  /* ---------- edição inline ---------- */
+  .form-editar { margin-top: 18px; border-top: 1.5px solid var(--borda); padding-top: 6px; }
+  .form-editar .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 720px) { .form-editar .grade { grid-template-columns: 1fr; } }
+  .form-editar .botoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .erro-edicao { background: #fdecec; border: 1.5px solid var(--vermelho); color: #7a0000;
+       border-radius: 12px; padding: 12px 15px; margin-top: 14px; font-weight: 600; }
+
+  /* ---------- listas e NO FRONT ---------- */
+  .duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .duas-colunas { grid-template-columns: 1fr; } }
+  .painel { background: var(--cartao); border: 1px solid var(--borda); border-radius: 18px;
+       box-shadow: var(--sombra); padding: 24px 26px; }
+  .painel h3 { font-size: 18px; margin: 0 0 4px; }
+  .painel .sub { color: var(--cinza); font-size: 14.5px; margin: 0 0 8px; }
+  .painel button[type=submit], .painel > button { margin-top: 20px; }
+  #edicoes { list-style: none; margin: 14px 0 0; padding: 0; }
+  #edicoes li { display: flex; align-items: center; gap: 12px; font-weight: 600;
+       padding: 13px 16px; border: 1px solid var(--borda); border-radius: 12px; margin-bottom: 10px;
+       background: var(--fundo); }
+  #edicoes li::before { content: ""; width: 10px; height: 10px; border-radius: 50%;
+       background: var(--verde); flex: none; }
+
+  footer { max-width: 1440px; margin: 0 auto; padding: 0 36px 34px;
+       color: var(--cinza); font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+  footer .faixa { flex: 1 1 auto; height: 4px; border-radius: 2px;
+       background: linear-gradient(90deg, var(--verde) 25%, var(--azul) 25% 50%,
+                   var(--laranja) 50% 75%, var(--roxo) 75%); opacity: .55; }
+
+  /* ---------- ampliação do comprovante ---------- */
+  #ampliacao { position: fixed; inset: 0; z-index: 70; background: rgba(10,10,10,.94);
        display: flex; flex-direction: column; }
   #ampliacao-barra { display: flex; align-items: center; gap: 8px;
-       padding: 10px 12px; color: #fff; }
-  #ampliacao-barra span { flex: 1 1 auto; font-size: 14px; }
-  #ampliacao-barra button { margin-top: 0; min-height: 44px; min-width: 44px;
-       padding: 8px 14px; background: #222; border-color: #555; color: #fff; }
+       padding: 12px 16px; color: #fff; }
+  #ampliacao-barra span { flex: 1 1 auto; font-size: 15px; }
+  #ampliacao-barra button { min-height: 44px; min-width: 48px; padding: 8px 16px;
+       background: #262626; border-color: #555; color: #fff; }
   #ampliacao-area { flex: 1 1 auto; overflow: auto; display: flex;
-       align-items: center; justify-content: center; padding: 8px; }
-  #ampliacao-img { max-width: 100%; max-height: 100%; object-fit: contain;
-       cursor: zoom-in; }
-  #ampliacao-img.ampliada { max-width: none; max-height: none; cursor: zoom-out;
-       margin: auto; }
-  #sessao { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  #perfil { font-weight: 600; margin: 0; }
-  #sair { margin-top: 0; min-height: 40px; padding: 8px 14px; }
-  [hidden] { display: none !important; }
+       align-items: center; justify-content: center; padding: 10px; }
+  #ampliacao-img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+  #ampliacao-img.ampliada { max-width: none; max-height: none; cursor: zoom-out; margin: auto; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Painel — Família Penha</h1>
-  <p>Reembolsos, listas e NO FRONT. Entre com seu usuário e senha.</p>
-  <div id="sessao" hidden>
-    <p id="perfil"></p>
-    <button type="button" id="sair" class="botao claro">Sair</button>
+<header class="topo">
+  <div class="topo-interno">
+    <div class="marca">
+      <img src="data:image/png;base64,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" alt="Família Penha">
+      <div class="divisor" aria-hidden="true"></div>
+      <div>
+        <h1>Painel da Liderança</h1>
+        <p>Reembolsos · Listas · NO FRONT</p>
+      </div>
+    </div>
+    <nav class="abas" id="abas" hidden role="tablist" aria-label="Seções do painel">
+      <button type="button" role="tab" id="aba-reembolsos" aria-controls="secao-reembolsos"
+              aria-selected="false" hidden>Reembolsos</button>
+      <button type="button" role="tab" id="aba-listas" aria-controls="secao-listas"
+              aria-selected="false" hidden>Listas</button>
+      <button type="button" role="tab" id="aba-front" aria-controls="secao-front"
+              aria-selected="false" hidden>NO FRONT</button>
+    </nav>
+    <div id="sessao" hidden>
+      <p id="perfil"></p>
+      <button type="button" id="sair" class="claro">Sair</button>
+    </div>
   </div>
+</header>
 
-  <form id="login">
-    <label for="usuario">Usuário</label>
-    <input type="text" id="usuario" autocomplete="username" autocapitalize="none"
-           autocorrect="off" spellcheck="false" required>
-    <label for="senha">Senha</label>
-    <input type="password" id="senha" autocomplete="current-password" required>
-    <button type="submit">Entrar</button>
-  </form>
-  <div id="aviso" role="alert"></div>
+<main>
+  <div class="login-caixa" id="login-caixa">
+    <img src="data:image/png;base64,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" alt="Família Penha">
+    <h2>Bem-vindo ao painel</h2>
+    <p class="sub">Entre com seu usuário e senha.</p>
+    <form id="login">
+      <label for="usuario">Usuário</label>
+      <input type="text" id="usuario" autocomplete="username" autocapitalize="none"
+             autocorrect="off" spellcheck="false" required>
+      <label for="senha">Senha</label>
+      <input type="password" id="senha" autocomplete="current-password" required>
+      <button type="submit">Entrar</button>
+    </form>
+  </div>
 
   <div id="painel" hidden>
-    <section id="secao-reembolsos" hidden>
-    <h2>Reembolsos recebidos</h2>
-    <p style="color:#555;font-size:14px;margin:4px 0 10px">Envios ao PROVER: todos os dias às 7h e às 19h, inclusive fins de semana.</p>
-    <a class="botao claro" href="/api/admin/export/reembolsos.csv">Exportar reembolsos (CSV)</a>
-    <a class="botao claro" id="exportFrequencia" href="/api/admin/export/frequencia.csv" hidden>Exportar frequência (CSV)</a>
-    <div id="reembolsos"></div>
+    <section id="secao-reembolsos" role="tabpanel" aria-labelledby="aba-reembolsos" hidden>
+      <div class="secao-cabeca">
+        <h2>Reembolsos recebidos</h2>
+        <span class="contagem" id="contagem-reembolsos"></span>
+        <div class="secao-acoes">
+          <button type="button" class="claro" id="exportReembolsos">Exportar reembolsos (CSV)</button>
+          <a class="botao claro" id="exportFrequencia" href="/api/admin/export/frequencia.csv" hidden>Exportar frequência (CSV)</a>
+        </div>
+      </div>
+      <div class="faixa-horario">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8a4d03" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span><b>Envios ao PROVER:</b> todos os dias às <b>7h</b> e às <b>19h</b>, inclusive fins de semana.</span>
+      </div>
+      <div class="resumo" id="resumo" role="group" aria-label="Resumo e filtro por estado"></div>
+      <div class="barra-lote" id="barra-lote" hidden>
+        <span class="selecionados" id="lote-contagem" role="status"></span>
+        <button type="button" class="enviar-lote" id="enviar-lote">Enviar ao PROVER</button>
+        <button type="button" class="claro limpar-selecao" id="limpar-selecao">Limpar seleção</button>
+      </div>
+      <div class="ferramentas">
+        <div class="busca">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#5c5c58" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="busca" placeholder="Buscar por responsável, ministério, tipo ou Pix…"
+                 aria-label="Buscar reembolsos">
+        </div>
+        <label class="filtro"><span>Ministério</span>
+          <select id="filtro-ministerio" aria-label="Filtrar por ministério">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="filtro"><span>Tipo</span>
+          <select id="filtro-tipo" aria-label="Filtrar por tipo">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="filtro"><span>Solicitação de</span>
+          <input type="date" id="filtro-de" aria-label="Solicitações a partir de">
+        </label>
+        <label class="filtro"><span>até</span>
+          <input type="date" id="filtro-ate" aria-label="Solicitações até">
+        </label>
+        <button type="button" class="claro limpar" id="limpar-filtros">Limpar filtros</button>
+        <span class="mostrando" id="mostrando" role="status"></span>
+      </div>
+      <div id="reembolsos"></div>
     </section>
 
-    <section id="secao-listas" hidden>
-    <h2>Listas do formulário</h2>
-    <p>Um item por linha. Vale na hora, sem publicar nada.</p>
-    <label for="ministerios">Ministérios</label>
-    <textarea id="ministerios" rows="8"></textarea>
-    <label for="tipos">Tipos</label>
-    <textarea id="tipos" rows="6"></textarea>
-    <button type="button" id="salvarListas">Salvar listas</button>
+    <section id="secao-listas" role="tabpanel" aria-labelledby="aba-listas" hidden>
+      <div class="secao-cabeca"><h2>Listas do formulário</h2></div>
+      <div class="duas-colunas">
+        <div class="painel">
+          <h3>Ministérios</h3>
+          <p class="sub">Um item por linha. Vale na hora, sem publicar nada.</p>
+          <label for="ministerios">Ministérios</label>
+          <textarea id="ministerios" rows="12"></textarea>
+        </div>
+        <div class="painel">
+          <h3>Tipos de despesa</h3>
+          <p class="sub">Um item por linha. Vale na hora, sem publicar nada.</p>
+          <label for="tipos">Tipos</label>
+          <textarea id="tipos" rows="12"></textarea>
+        </div>
+      </div>
+      <button type="button" id="salvarListas" style="margin-top:18px">Salvar listas</button>
     </section>
 
-    <section id="secao-front" hidden>
-    <h2>NO FRONT</h2>
-    <p>Edições no ar:</p>
-    <ul id="edicoes"></ul>
-    <h2>Nova edição do NO FRONT</h2>
-    <form id="front">
-      <label for="numero">Número da edição</label>
-      <input type="number" id="numero" name="numero" min="1" required>
-      <label for="nome">Nome (ex.: 31 edição - 23 Nov)</label>
-      <input type="text" id="nome" name="nome" maxlength="120">
-      <label for="informacoes">Informações da Semana</label>
-      <input type="file" id="informacoes" name="informacoes" accept="audio/*">
-      <label for="reciclagem">Reciclagem de Liderança</label>
-      <input type="file" id="reciclagem" name="reciclagem" accept="audio/*">
-      <label for="oracao">Oração</label>
-      <input type="file" id="oracao" name="oracao" accept="audio/*">
-      <button type="submit">Enviar edição</button>
-    </form>
+    <section id="secao-front" role="tabpanel" aria-labelledby="aba-front" hidden>
+      <div class="secao-cabeca"><h2>NO FRONT</h2></div>
+      <div class="duas-colunas">
+        <div class="painel">
+          <h3>Edições no ar</h3>
+          <p class="sub">O que a liderança está ouvindo no app.</p>
+          <ul id="edicoes"></ul>
+        </div>
+        <div class="painel">
+          <h3>Nova edição do NO FRONT</h3>
+          <p class="sub">Suba os 3 áudios da semana.</p>
+          <form id="front">
+            <label for="numero">Número da edição</label>
+            <input type="number" id="numero" name="numero" min="1" required>
+            <label for="nome">Nome (ex.: 31 edição - 23 Nov)</label>
+            <input type="text" id="nome" name="nome" maxlength="120">
+            <label for="informacoes">Informações da Semana</label>
+            <input type="file" id="informacoes" name="informacoes" accept="audio/*">
+            <label for="reciclagem">Reciclagem de Liderança</label>
+            <input type="file" id="reciclagem" name="reciclagem" accept="audio/*">
+            <label for="oracao">Oração</label>
+            <input type="file" id="oracao" name="oracao" accept="audio/*">
+            <button type="submit">Enviar edição</button>
+          </form>
+        </div>
+      </div>
     </section>
   </div>
-  <p style="color:#666;font-size:13px;margin-top:40px">Família Penha · versão 17</p>
 </main>
+<footer>
+  <span>Família Penha · Painel da Liderança · versão 22</span>
+  <span class="faixa" aria-hidden="true"></span>
+</footer>
+<div id="aviso" role="alert"></div>
 <div id="ampliacao" hidden role="dialog" aria-modal="true" aria-label="Comprovante ampliado">
   <div id="ampliacao-barra">
-    <span>Comprovante — toque na foto ou use +/− para zoom</span>
+    <span>Comprovante — clique na foto ou use +/− para zoom</span>
     <button type="button" id="ampliacao-menos" aria-label="Diminuir zoom">−</button>
     <button type="button" id="ampliacao-mais" aria-label="Aumentar zoom">+</button>
     <button type="button" id="ampliacao-fechar" aria-label="Fechar ampliação">✕</button>
@@ -148,7 +444,14 @@
 </div>
 <script>
   const $ = id => document.getElementById(id);
-  const aviso = (msg, ok) => { $('aviso').textContent = msg; $('aviso').className = ok ? 'ok' : 'erro'; };
+  let avisoTimer = null;
+  const aviso = (msg, ok) => {
+    const el = $('aviso');
+    el.textContent = msg;
+    el.className = ok ? 'ok' : 'erro';
+    clearTimeout(avisoTimer);
+    avisoTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+  };
   async function api(caminho, opcoes) {
     const r = await fetch(caminho, opcoes);
     const corpo = await r.json().catch(() => ({}));
@@ -156,6 +459,10 @@
     return corpo;
   }
   const dinheiro = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const dataBr = iso => {
+    const [a, m, d] = String(iso || '').split('-');
+    return d ? `${d}/${m}/${a}` : iso;
+  };
 
   async function carregarEdicoes() {
     const edicoes = await api('/api/admin/front/edicoes');
@@ -164,21 +471,44 @@
       li.textContent = e.nome || `${e.numero} edição`;
       return li;
     }));
-    if (!edicoes.length) $('edicoes').textContent = 'Nenhuma edição ainda.';
+    if (!edicoes.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Nenhuma edição ainda.';
+      $('edicoes').replaceChildren(li);
+    }
   }
 
-  // Mostra só as seções do perfil (a trava de verdade é no servidor).
+  // Abas de verdade (v20): clicar numa seção mostra SÓ ela. A trava de
+  // acesso é no servidor; aqui a tela só oferece as abas do perfil e abre
+  // na primeira delas (Secretária: Reembolsos; Mídias: NO FRONT).
+  const ABAS = ['reembolsos', 'listas', 'front'];
+  let acessosAtual = [];
+  let abaAtual = null;
+  function mostrarAba(nome) {
+    if (!acessosAtual.includes(nome)) return;
+    abaAtual = nome;
+    for (const aba of ABAS) {
+      $(`secao-${aba}`).hidden = aba !== nome;
+      const botao = $(`aba-${aba}`);
+      botao.classList.toggle('ativa', aba === nome);
+      botao.setAttribute('aria-selected', String(aba === nome));
+    }
+  }
+  for (const aba of ABAS)
+    $(`aba-${aba}`).onclick = () => mostrarAba(aba);
+
   async function carregar(sessao) {
     sessao = sessao || await api('/api/admin/sessao');
     const pode = acesso => sessao.acessos.includes(acesso);
-    $('login').hidden = true;
+    acessosAtual = sessao.acessos;
+    $('login-caixa').hidden = true;
     $('painel').hidden = false;
     $('sessao').hidden = false;
-    $('perfil').textContent = `Perfil: ${sessao.nome}`;
-    $('secao-reembolsos').hidden = !pode('reembolsos');
+    $('perfil').textContent = sessao.nome;
+    $('abas').hidden = false;
+    for (const aba of ABAS) $(`aba-${aba}`).hidden = !pode(aba);
     $('exportFrequencia').hidden = !pode('frequencia');
-    $('secao-listas').hidden = !pode('listas');
-    $('secao-front').hidden = !pode('front');
+    mostrarAba(ABAS.find(pode));
     if (pode('listas')) {
       const listas = await api('/api/admin/listas');
       $('ministerios').value = listas.ministerios.join('\n');
@@ -206,9 +536,6 @@
     return 'amanhã às 7h';
   }
 
-  // Estado do envio ao PROVER + botão (só aparece para quem vê reembolsos:
-  // perfis Geral e Secretária; a trava de verdade é no servidor).
-  // Retorna o estado e o botão separados: o botão vai à direita do cartão.
   // Orientação de correção conforme o motivo do erro, para a Cleide saber
   // o que ajustar na edição antes de sincronizar de novo.
   function orientacaoErroProver(motivo) {
@@ -224,37 +551,46 @@
     return 'Para corrigir: clique em Editar, confira os dados e use “Salvar e enviar ao PROVER”. Se o erro continuar, avise o André com esta mensagem.';
   }
 
+  const ROTULOS_PROVER = {
+    pendente: 'Pendente', fila: 'Na fila', enviado: 'Enviado', erro: 'Com erro',
+  };
+
+  // Estado do envio ao PROVER: badge na linha, detalhe na parte expandida
+  // dados e botão de enviar nas ações (só para quem vê reembolsos: perfis
+  // Geral e Secretária; a trava de verdade é no servidor).
   function blocoProver(r) {
     const p = r.prover || { status: 'pendente' };
-    let estado;
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + p.status;
+    badge.textContent = 'PROVER · ' + (ROTULOS_PROVER[p.status] || p.status);
+    let detalhe = null;
     if (p.status === 'erro') {
       // Erro em destaque, com o motivo e o que fazer — não some da tela.
-      estado = document.createElement('div');
-      estado.className = 'prover-erro-destaque';
-      estado.setAttribute('role', 'alert');
+      detalhe = document.createElement('div');
+      detalhe.className = 'prover-erro-destaque';
+      detalhe.setAttribute('role', 'alert');
       const titulo = document.createElement('p');
-      titulo.textContent = 'Erro ao enviar ao PROVER: ' + (p.erro || 'tente novamente.');
+      titulo.innerHTML = '<b></b>';
+      titulo.querySelector('b').textContent =
+        'Erro ao enviar ao PROVER: ' + (p.erro || 'tente novamente.');
       const orientacao = document.createElement('p');
       orientacao.className = 'orientacao';
       orientacao.textContent = orientacaoErroProver(p.erro);
-      estado.append(titulo, orientacao);
-    } else {
-      estado = document.createElement('p');
-      estado.className = 'prover ' + p.status;
-      if (p.status === 'fila')
-        estado.textContent = `PROVER: na fila, aguardando envio (pedido em ${dataHora(p.solicitado_em)}; próxima rodada ${proximoEnvioProver()}).`;
-      else if (p.status === 'enviado')
-        estado.textContent = `PROVER: enviado em ${dataHora(p.enviado_em)}` +
+      detalhe.append(titulo, orientacao);
+    } else if (p.status === 'fila' || p.status === 'enviado') {
+      detalhe = document.createElement('p');
+      detalhe.className = 'prover-detalhe ' + p.status;
+      detalhe.textContent = p.status === 'fila'
+        ? `Na fila desde ${dataHora(p.solicitado_em)} · próxima rodada ${proximoEnvioProver()}.`
+        : `Enviado em ${dataHora(p.enviado_em)}` +
           (p.referencia ? ` · solicitação ${p.referencia}` : '') + '.';
-      else
-        estado.textContent = 'PROVER: ainda não enviado.';
     }
     let botao = null;
     if (p.status === 'pendente' || p.status === 'erro') {
       botao = document.createElement('button');
       botao.type = 'button';
       botao.className = 'prover-botao';
-      botao.textContent = 'Enviar ao PROVER';
+      botao.textContent = p.status === 'erro' ? 'Tentar de novo' : 'Enviar ao PROVER';
       botao.onclick = async () => {
         botao.disabled = true;
         try {
@@ -264,7 +600,7 @@
         } catch (err) { aviso(err.message); botao.disabled = false; }
       };
     }
-    return { estado, botao };
+    return { badge, detalhe, botao };
   }
 
   // Ampliação em tela cheia: clicar na foto aberta abre o lightbox.
@@ -330,6 +666,7 @@
       const abrir = area.hidden;
       if (abrir && !area.firstChild) {
         const img = document.createElement('img');
+        img.className = 'comprovante';
         img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
         img.title = 'Clique para ampliar';
         img.onclick = () => abrirAmpliacao(r.foto_url);
@@ -357,13 +694,13 @@
   // Formulário de edição inline do reembolso (Geral e Secretária).
   // "Salvar e enviar ao PROVER" corrige e já enfileira de novo; erro de
   // validação aparece dentro do formulário e não some. A foto não troca
-  // nesta versão. Item já enviado não edita (botão desabilitado no cartão
+  // nesta versão. Item já enviado não edita (botão desabilitado no detalhe
   // e trava 409 no servidor).
-  function blocoEditar(r) {
+  function blocoEditar(r, cartao) {
     const caixa = document.createElement('div');
     const botao = document.createElement('button');
     botao.type = 'button';
-    botao.className = 'editar-botao';
+    botao.className = 'editar-botao claro';
     botao.textContent = 'Editar';
     const jaEnviado = (r.prover || {}).status === 'enviado';
     if (jaEnviado) {
@@ -431,32 +768,34 @@
     botoes.className = 'botoes';
     const salvar = document.createElement('button');
     salvar.type = 'submit';
-    salvar.className = 'botao claro';
+    salvar.className = 'claro';
     salvar.textContent = 'Salvar';
     const salvarEnviar = document.createElement('button');
     salvarEnviar.type = 'submit';
     salvarEnviar.textContent = 'Salvar e enviar ao PROVER';
     const cancelar = document.createElement('button');
     cancelar.type = 'button';
-    cancelar.className = 'botao claro';
+    cancelar.className = 'claro';
     cancelar.textContent = 'Cancelar';
-    botoes.append(salvar, salvarEnviar, cancelar);
+    botoes.append(salvarEnviar, salvar, cancelar);
     form.append(grade, campo('Observações', fObs), erro, botoes);
 
     let enviarAoSalvar = false;
     salvar.onclick = () => { enviarAoSalvar = false; };
     salvarEnviar.onclick = () => { enviarAoSalvar = true; };
-    cancelar.onclick = () => {
+    const fechar = () => {
       form.hidden = true;
+      cartao.classList.remove('editando');
       botao.setAttribute('aria-expanded', 'false');
       erro.hidden = true;
     };
+    cancelar.onclick = fechar;
     form.onsubmit = async e => {
       e.preventDefault();
       erro.hidden = true;
       salvar.disabled = salvarEnviar.disabled = true;
       try {
-        const resposta = await api(`/api/admin/reembolsos/${r.id}`, {
+        await api(`/api/admin/reembolsos/${r.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -481,6 +820,7 @@
     botao.onclick = async () => {
       const abrir = form.hidden;
       form.hidden = !abrir;
+      cartao.classList.toggle('editando', abrir);
       botao.setAttribute('aria-expanded', String(abrir));
       if (abrir && fMinisterio.options.length === 1) {
         try {
@@ -509,54 +849,458 @@
     return { botao, caixa };
   }
 
-  async function carregarReembolsos() {
-    const reembolsos = await api('/api/admin/reembolsos');
-    $('reembolsos').replaceChildren(...reembolsos.map(r => {
-      const a = document.createElement('article');
-      const titulo = document.createElement('p');
-      titulo.innerHTML = '<span class="valor"></span> · <b></b>';
-      titulo.querySelector('.valor').textContent = dinheiro(r.valor);
-      titulo.querySelector('b').textContent = r.responsavel;
-      const detalhes = document.createElement('p');
-      detalhes.textContent = `${r.data_despesa} · ${r.ministerio} · ${r.tipo}` +
-        (r.observacoes ? ` · ${r.observacoes}` : '');
-      const pix = document.createElement('p');
-      pix.textContent = 'Chave PIX: ' + r.chave_pix;
-      const { estado, botao } = blocoProver(r);
-      const editar = blocoEditar(r);
-      const dados = document.createElement('div');
-      dados.className = 'cartao-dados';
-      dados.append(titulo, detalhes, pix, estado);
-      const topo = document.createElement('div');
-      topo.className = 'cartao-topo';
-      topo.append(dados);
-      const acoes = document.createElement('div');
-      acoes.className = 'cartao-acoes';
-      if (botao) acoes.append(botao);
-      acoes.append(editar.botao);
-      topo.append(acoes);
-      a.append(topo, editar.caixa, blocoComprovante(r));
-      return a;
-    }));
-    if (!reembolsos.length) $('reembolsos').textContent = 'Nenhum reembolso ainda.';
+  // Resumo clicável (filtro por estado) + busca + ministério/tipo/período
+  // da solicitação — tudo combinando, só na tela, sem API nova.
+  let todosReembolsos = [];
+  let visiveisAtual = [];
+  let filtroEstado = 'todos';
+  const expandidos = new Set();
+  const selecionados = new Set();
+  // Ordenação clicando no cabeçalho da coluna (v22): 1º clique crescente
+  // (valor menor→maior, nome A→Z, solicitação velha→nova), 2º inverte.
+  let ordenacao = { coluna: null, direcao: 1 };
+  const ORDEM_PROVER = { pendente: 0, erro: 1, fila: 2, enviado: 3 };
+  const COMPARADORES = {
+    valor: (a, b) => (Number(a.valor) || 0) - (Number(b.valor) || 0),
+    responsavel: (a, b) => String(a.responsavel).localeCompare(
+      String(b.responsavel), 'pt-BR', { sensitivity: 'base' }),
+    solicitacao: (a, b) => String(a.enviado_em || a.data_despesa || '')
+      .localeCompare(String(b.enviado_em || b.data_despesa || '')),
+    classificacao: (a, b) =>
+      String(a.ministerio).localeCompare(String(b.ministerio), 'pt-BR', { sensitivity: 'base' }) ||
+      String(a.tipo).localeCompare(String(b.tipo), 'pt-BR', { sensitivity: 'base' }),
+    prover: (a, b) => (ORDEM_PROVER[(a.prover || {}).status] ?? 0) -
+                      (ORDEM_PROVER[(b.prover || {}).status] ?? 0),
+  };
+  // Quem já foi ao PROVER (enviado) ou já está na fila não seleciona de
+  // novo (v22): a caixinha fica inativa, sem risco de reenvio/erro.
+  const selecionavel = r => !['enviado', 'fila'].includes((r.prover || {}).status);
+  const ESTADOS_RESUMO = [
+    ['todos', 'Todos', '#141414'],
+    ['pendente', 'Pendentes', '#a9a69b'],
+    ['fila', 'Na fila', '#ffc61e'],
+    ['enviado', 'Enviados', '#15803d'],
+    ['erro', 'Com erro', '#a40000'],
+  ];
+
+  function renderizarResumo() {
+    const contagens = { todos: todosReembolsos.length };
+    let valorTotal = 0;
+    for (const r of todosReembolsos) {
+      const st = (r.prover || {}).status || 'pendente';
+      contagens[st] = (contagens[st] || 0) + 1;
+      valorTotal += Number(r.valor) || 0;
+    }
+    const cartoes = ESTADOS_RESUMO.map(([estado, rotulo, cor]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = filtroEstado === estado ? 'ativo' : '';
+      b.setAttribute('aria-pressed', String(filtroEstado === estado));
+      b.innerHTML = '<span class="numero"></span><span class="rotulo">' +
+        '<span class="ponto"></span></span>';
+      b.querySelector('.numero').textContent = contagens[estado] || 0;
+      b.querySelector('.ponto').style.background = cor;
+      b.querySelector('.rotulo').append(rotulo);
+      b.onclick = () => { filtroEstado = estado; renderizarReembolsos(); };
+      return b;
+    });
+    const total = document.createElement('button');
+    total.type = 'button';
+    total.className = filtroEstado === 'todos' ? 'ativo' : '';
+    total.innerHTML = '<span class="numero"></span><span class="rotulo">Valor total</span>';
+    total.querySelector('.numero').textContent = dinheiro(valorTotal);
+    total.onclick = () => { filtroEstado = 'todos'; renderizarReembolsos(); };
+    $('resumo').replaceChildren(...cartoes, total);
+    $('contagem-reembolsos').textContent =
+      todosReembolsos.length === 1 ? '1 pedido' : `${todosReembolsos.length} pedidos`;
   }
+
+  // Linha fininha por reembolso (volume real: 50-60/mês): valor, nome,
+  // data da solicitação, classificação e estado do PROVER. Pix e o resto
+  // ficam na parte interna, que abre ao clicar na linha.
+  function linhaReembolso(r) {
+    const a = document.createElement('article');
+    a.className = 'st-' + ((r.prover || {}).status || 'pendente');
+    const { badge, detalhe, botao } = blocoProver(r);
+    const editar = blocoEditar(r, a);
+
+    const resumo = document.createElement('div');
+    resumo.className = 'linha-resumo';
+    const detalheId = `detalhe-${r.id}`;
+    const caixa = document.createElement('label');
+    caixa.className = 'caixa-marcacao';
+    const marcacao = document.createElement('input');
+    marcacao.type = 'checkbox';
+    marcacao.className = 'selecionar-reembolso';
+    const stProver = (r.prover || {}).status || 'pendente';
+    marcacao.disabled = !selecionavel(r);
+    marcacao.checked = !marcacao.disabled && selecionados.has(r.id);
+    if (marcacao.disabled)
+      caixa.title = stProver === 'enviado'
+        ? 'Já enviado ao PROVER — não precisa selecionar de novo.'
+        : 'Já está na fila do PROVER.';
+    marcacao.setAttribute('aria-label',
+      `Selecionar reembolso de ${r.responsavel} (${dinheiro(r.valor)})` +
+      (marcacao.disabled ? ' — indisponível: ' + caixa.title : ''));
+    marcacao.onchange = () => {
+      if (marcacao.checked) selecionados.add(r.id);
+      else selecionados.delete(r.id);
+      a.classList.toggle('selecionada', marcacao.checked);
+      atualizarSelecao();
+    };
+    caixa.append(marcacao);
+    const valor = document.createElement('span');
+    valor.className = 'valor';
+    valor.textContent = dinheiro(r.valor);
+    const responsavel = document.createElement('span');
+    responsavel.className = 'responsavel';
+    responsavel.textContent = r.responsavel;
+    responsavel.title = r.responsavel;
+    const data = document.createElement('span');
+    data.className = 'data';
+    data.textContent = dataBr(String(r.enviado_em || r.data_despesa || '').slice(0, 10));
+    data.title = 'Data da solicitação';
+    const classificacao = document.createElement('span');
+    classificacao.className = 'classificacao';
+    classificacao.append(r.ministerio + ' ');
+    const tipo = document.createElement('span');
+    tipo.className = 'tipo';
+    tipo.textContent = '· ' + r.tipo;
+    classificacao.append(tipo);
+    classificacao.title = `${r.ministerio} · ${r.tipo}`;
+    const seta = document.createElement('button');
+    seta.type = 'button';
+    seta.className = 'seta';
+    seta.setAttribute('aria-hidden', 'false');
+    seta.setAttribute('aria-controls', detalheId);
+    seta.setAttribute('aria-label', `Detalhes do reembolso de ${r.responsavel}`);
+    seta.textContent = '▾';
+    resumo.append(caixa, valor, responsavel, data, classificacao, badge, seta);
+    a.classList.toggle('selecionada', selecionados.has(r.id));
+
+    const detalheCaixa = document.createElement('div');
+    detalheCaixa.className = 'linha-detalhe';
+    detalheCaixa.id = detalheId;
+    const grade = document.createElement('div');
+    grade.className = 'detalhe-grade';
+    const esquerda = document.createElement('div');
+    const datas = document.createElement('p');
+    datas.className = 'detalhe-datas';
+    datas.textContent = `Solicitado em ${dataHora(r.enviado_em)} · ` +
+      `despesa de ${dataBr(r.data_despesa)}`;
+    esquerda.append(datas);
+    if (r.observacoes) {
+      const obs = document.createElement('p');
+      obs.className = 'obs';
+      obs.textContent = r.observacoes;
+      esquerda.append(obs);
+    }
+    const pix = document.createElement('div');
+    pix.className = 'pix-linha';
+    const pixRotulo = document.createElement('span');
+    pixRotulo.className = 'rotulo';
+    pixRotulo.textContent = 'Pix';
+    const pixChave = document.createElement('span');
+    pixChave.className = 'chave';
+    pixChave.textContent = r.chave_pix;
+    const copiar = document.createElement('button');
+    copiar.type = 'button';
+    copiar.className = 'claro';
+    copiar.textContent = 'Copiar';
+    copiar.setAttribute('aria-label', 'Copiar chave Pix de ' + r.responsavel);
+    copiar.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(r.chave_pix);
+        copiar.textContent = 'Copiado ✓';
+        setTimeout(() => { copiar.textContent = 'Copiar'; }, 1800);
+      } catch { aviso('Não consegui copiar — selecione a chave e copie manualmente.'); }
+    };
+    pix.append(pixRotulo, pixChave, copiar);
+    esquerda.append(pix);
+    if (detalhe) esquerda.append(detalhe);
+
+    const direita = document.createElement('div');
+    const acoes = document.createElement('div');
+    acoes.className = 'cartao-acoes';
+    if (botao) acoes.append(botao);
+    acoes.append(editar.botao);
+    direita.append(acoes, blocoComprovante(r));
+    grade.append(esquerda, direita);
+    detalheCaixa.append(grade, editar.caixa);
+
+    const aplicarAberta = aberta => {
+      detalheCaixa.hidden = !aberta;
+      a.classList.toggle('aberta', aberta);
+      seta.setAttribute('aria-expanded', String(aberta));
+      if (aberta) expandidos.add(r.id); else expandidos.delete(r.id);
+    };
+    aplicarAberta(expandidos.has(r.id));
+    // Clicar na linha abre/fecha; clicar na caixinha só marca/desmarca.
+    resumo.onclick = e => {
+      if (e.target.closest('.caixa-marcacao')) return;
+      aplicarAberta(detalheCaixa.hidden);
+    };
+    a.append(resumo, detalheCaixa);
+    return a;
+  }
+
+  // Opções dos filtros de ministério/tipo a partir dos dados carregados,
+  // preservando a seleção atual (só reconstrói se o conjunto mudar).
+  function preencherFiltro(id, valores) {
+    const select = $(id);
+    const assinatura = valores.join('\n');
+    if (select.dataset.assinatura === assinatura) return;
+    select.dataset.assinatura = assinatura;
+    const atual = select.value;
+    const todos = document.createElement('option');
+    todos.value = ''; todos.textContent = 'Todos';
+    select.replaceChildren(todos, ...valores.map(v => {
+      const op = document.createElement('option');
+      op.value = v; op.textContent = v;
+      return op;
+    }));
+    select.value = valores.includes(atual) ? atual : '';
+  }
+
+  function renderizarReembolsos() {
+    renderizarResumo();
+    preencherFiltro('filtro-ministerio',
+      [...new Set(todosReembolsos.map(r => r.ministerio))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    preencherFiltro('filtro-tipo',
+      [...new Set(todosReembolsos.map(r => r.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    const termo = $('busca').value.trim().toLowerCase();
+    const ministerio = $('filtro-ministerio').value;
+    const tipo = $('filtro-tipo').value;
+    const de = $('filtro-de').value;
+    const ate = $('filtro-ate').value;
+    const visiveis = todosReembolsos.filter(r => {
+      const st = (r.prover || {}).status || 'pendente';
+      if (filtroEstado !== 'todos' && st !== filtroEstado) return false;
+      if (ministerio && r.ministerio !== ministerio) return false;
+      if (tipo && r.tipo !== tipo) return false;
+      const dia = String(r.enviado_em || r.data_despesa || '').slice(0, 10);
+      if (de && dia < de) return false;
+      if (ate && dia > ate) return false;
+      if (!termo) return true;
+      return [r.responsavel, r.ministerio, r.tipo, r.chave_pix, r.observacoes]
+        .join(' ').toLowerCase().includes(termo);
+    });
+    if (ordenacao.coluna) {
+      const comparar = COMPARADORES[ordenacao.coluna];
+      visiveis.sort((a, b) =>
+        comparar(a, b) * ordenacao.direcao || b.id - a.id);
+    }
+    visiveisAtual = visiveis;
+    // Seleção vale só para o que está visível e selecionável: filtrar
+    // tira da seleção quem saiu da tela, e quem entrou na fila/foi
+    // enviado também sai — o lote nunca inclui item escondido nem
+    // reenvia quem já foi.
+    for (const id of [...selecionados])
+      if (!visiveis.some(r => r.id === id && selecionavel(r)))
+        selecionados.delete(id);
+    const totalFiltrado = visiveis.reduce((soma, r) => soma + (Number(r.valor) || 0), 0);
+    $('mostrando').textContent = todosReembolsos.length
+      ? `${visiveis.length} de ${todosReembolsos.length} · ${dinheiro(totalFiltrado)}`
+      : '';
+    if (!visiveis.length) {
+      const vazio = document.createElement('div');
+      vazio.className = 'vazio';
+      vazio.textContent = todosReembolsos.length
+        ? 'Nenhum reembolso bate com esses filtros.'
+        : 'Nenhum reembolso ainda. Quando alguém enviar pelo app, aparece aqui.';
+      $('reembolsos').replaceChildren(vazio);
+      atualizarSelecao();
+      return;
+    }
+    const cabeca = document.createElement('div');
+    cabeca.className = 'lista-cabeca';
+    const caixaTodos = document.createElement('label');
+    caixaTodos.className = 'caixa-marcacao';
+    const todos = document.createElement('input');
+    todos.type = 'checkbox';
+    todos.id = 'selecionar-todos';
+    todos.setAttribute('aria-label',
+      'Selecionar todos os reembolsos visíveis ainda não enviados ao PROVER');
+    todos.onchange = () => {
+      for (const r of visiveisAtual.filter(selecionavel))
+        if (todos.checked) selecionados.add(r.id);
+        else selecionados.delete(r.id);
+      renderizarReembolsos();
+    };
+    caixaTodos.append(todos);
+    cabeca.append(caixaTodos);
+    for (const [texto, classe, coluna] of [['Valor', 'col-valor', 'valor'],
+        ['Responsável', '', 'responsavel'], ['Solicitação', 'col-data', 'solicitacao'],
+        ['Ministério · Tipo', 'col-class', 'classificacao'],
+        ['PROVER', '', 'prover'], ['', '', null]]) {
+      if (!coluna) { cabeca.append(document.createElement('span')); continue; }
+      const ativa = ordenacao.coluna === coluna;
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'ordenar ' + classe + (ativa ? ' ativa' : '');
+      botao.title = `Ordenar por ${texto.toLowerCase()} (clique de novo para inverter)`;
+      botao.setAttribute('aria-label', botao.title);
+      const rotulo = document.createElement('span');
+      rotulo.textContent = texto;
+      const seta = document.createElement('span');
+      seta.className = 'seta-ordem';
+      seta.setAttribute('aria-hidden', 'true');
+      seta.textContent = ativa ? (ordenacao.direcao === 1 ? '▲' : '▼') : '↕';
+      botao.append(rotulo, seta);
+      botao.onclick = () => {
+        if (ordenacao.coluna === coluna) ordenacao.direcao *= -1;
+        else ordenacao = { coluna, direcao: 1 };
+        renderizarReembolsos();
+      };
+      cabeca.append(botao);
+    }
+    $('reembolsos').replaceChildren(cabeca, ...visiveis.map(linhaReembolso));
+    atualizarSelecao();
+  }
+
+  // Seleção em lote (v21): barra azul aparece ao marcar 1+ reembolsos e
+  // enfileira todos de uma vez para a próxima rodada (7h/19h).
+  function atualizarSelecao() {
+    const n = selecionados.size;
+    $('barra-lote').hidden = n === 0;
+    if (n) {
+      const total = todosReembolsos
+        .filter(r => selecionados.has(r.id))
+        .reduce((soma, r) => soma + (Number(r.valor) || 0), 0);
+      $('lote-contagem').textContent =
+        `${n} selecionado(s) · ${dinheiro(total)}`;
+      $('enviar-lote').textContent = `Enviar ao PROVER (${n} selecionado${n > 1 ? 's' : ''})`;
+    }
+    const todos = $('selecionar-todos');
+    if (todos) {
+      const selecionaveis = visiveisAtual.filter(selecionavel);
+      const marcados = selecionaveis.filter(r => selecionados.has(r.id)).length;
+      todos.checked = selecionaveis.length > 0 && marcados === selecionaveis.length;
+      todos.indeterminate = marcados > 0 && marcados < selecionaveis.length;
+      todos.disabled = selecionaveis.length === 0;
+    }
+  }
+
+  $('limpar-selecao').onclick = () => {
+    selecionados.clear();
+    renderizarReembolsos();
+  };
+
+  $('enviar-lote').onclick = async () => {
+    const ids = [...selecionados];
+    if (!ids.length) return;
+    const botao = $('enviar-lote');
+    botao.disabled = true;
+    botao.textContent = 'Enviando…';
+    try {
+      const r = await api('/api/admin/reembolsos/prover/lote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      const motivos = {};
+      for (const i of r.ignorados || [])
+        motivos[i.motivo] = (motivos[i.motivo] || 0) + 1;
+      const detalheIgnorados = Object.entries(motivos)
+        .map(([motivo, qtd]) => `${qtd} ${motivo}`).join(', ');
+      aviso(`${r.total_enfileirados} reembolso(s) na fila do PROVER ` +
+        `(próxima rodada ${proximoEnvioProver()})` +
+        (r.total_ignorados ? `; ${r.total_ignorados} ignorado(s): ${detalheIgnorados}.` : '.'),
+        r.total_enfileirados > 0);
+      selecionados.clear();
+      await carregarReembolsos();
+    } catch (err) {
+      aviso(err.message);
+      atualizarSelecao();
+    } finally {
+      botao.disabled = false;
+    }
+  };
+
+  function limparFiltros() {
+    filtroEstado = 'todos';
+    $('busca').value = '';
+    $('filtro-ministerio').value = '';
+    $('filtro-tipo').value = '';
+    $('filtro-de').value = '';
+    $('filtro-ate').value = '';
+    renderizarReembolsos();
+  }
+
+  // CSV gerado na tela com os filtros atuais (mesmas colunas do export do
+  // servidor, que continua existindo na API).
+  function exportarCsvFiltrado() {
+    const celula = v => {
+      if (v === null || v === undefined) return '';
+      const texto = typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+      return /[";\n]/.test(texto) ? '"' + texto.replace(/"/g, '""') + '"' : texto;
+    };
+    const linhas = [
+      ['Enviado em', 'Data da despesa', 'Ministério', 'Tipo', 'Valor (R$)',
+       'Observações', 'Responsável', 'Foto', 'Chave PIX',
+       'PROVER (status)', 'PROVER (enviado em)', 'PROVER (referência)'],
+      ...visiveisAtual.map(r => [r.enviado_em, r.data_despesa, r.ministerio, r.tipo,
+        Number(r.valor), r.observacoes, r.responsavel, r.foto_chave, r.chave_pix,
+        (r.prover || {}).status || 'pendente', (r.prover || {}).enviado_em || '',
+        (r.prover || {}).referencia || '']),
+    ];
+    const blob = new Blob(['\uFEFF' + linhas.map(l => l.map(celula).join(';')).join('\r\n') + '\r\n'],
+      { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'reembolsos.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    aviso(`CSV exportado com ${visiveisAtual.length} reembolso(s) do filtro atual.`, true);
+  }
+
+  async function carregarReembolsos() {
+    todosReembolsos = await api('/api/admin/reembolsos');
+    renderizarReembolsos();
+  }
+  $('busca').addEventListener('input', renderizarReembolsos);
+  for (const id of ['filtro-ministerio', 'filtro-tipo', 'filtro-de', 'filtro-ate'])
+    $(id).addEventListener('change', renderizarReembolsos);
+  $('limpar-filtros').onclick = limparFiltros;
+  $('exportReembolsos').onclick = exportarCsvFiltrado;
 
   // Sair: limpa o cookie no servidor e apaga tudo que estava na tela
   // (reembolsos, Pix, fotos, listas e edições), voltando ao login.
   $('sair').onclick = async () => {
     try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
     fecharAmpliacao();
+    todosReembolsos = [];
+    visiveisAtual = [];
+    filtroEstado = 'todos';
+    expandidos.clear();
+    selecionados.clear();
+    ordenacao = { coluna: null, direcao: 1 };
+    $('barra-lote').hidden = true;
+    $('busca').value = '';
+    for (const id of ['filtro-ministerio', 'filtro-tipo', 'filtro-de', 'filtro-ate'])
+      $(id).value = '';
     $('reembolsos').replaceChildren();
+    $('resumo').replaceChildren();
     $('edicoes').replaceChildren();
     $('ministerios').value = '';
     $('tipos').value = '';
     $('usuario').value = '';
     $('senha').value = '';
     $('front').reset();
+    acessosAtual = [];
+    abaAtual = null;
+    for (const aba of ABAS) {
+      $(`secao-${aba}`).hidden = true;
+      const botao = $(`aba-${aba}`);
+      botao.hidden = true;
+      botao.classList.remove('ativa');
+      botao.setAttribute('aria-selected', 'false');
+    }
     $('painel').hidden = true;
     $('sessao').hidden = true;
+    $('abas').hidden = true;
     $('perfil').textContent = '';
-    $('login').hidden = false;
+    $('login-caixa').hidden = false;
     aviso('Você saiu do painel.', true);
   };
 
