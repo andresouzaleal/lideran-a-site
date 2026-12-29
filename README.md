@@ -4,23 +4,20 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência,
 NO FRONT e Inscrição de Eventos), no mesmo padrão do curso de casais:
 código no GitHub, deploy automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 24 no ar em `lideranca.familiapenha.com.br`** (Worker
-`lideran-a-site`, D1 `lideranca-db`, R2 `lideranca-arquivos`; André decidiu
-virar tudo para a Cloudflare, o antigo nunca esteve em produção). A
-**versão 27** (v25: Gestão de Usuários; v26: dois endereços — liderança ×
-aplicativo dos membros; v27: aba Ministérios com organograma do governo)
-está construída e testada localmente,
-**aguardando a aprovação do André e o deploy** — tem as migrations
-`0005_usuarios.sql` e `0006_ministerios.sql` (aplicar ANTES do deploy),
-sem secret novo, e o
-segundo domínio `aplicativo.familiapenha.com.br` para ligar como custom
-domain do mesmo Worker na publicação.
+**Estado: versão 27 no ar** em `lideranca.familiapenha.com.br` (só
+líderes, link não divulgado) e `aplicativo.familiapenha.com.br` (todos
+os membros), mesmo Worker `lideran-a-site`, D1 `lideranca-db`, R2
+`lideranca-arquivos` (André decidiu virar tudo para a Cloudflare, o
+antigo nunca esteve em produção). A **versão 28** (barra de menu abaixo
+do header do painel, com botões bonitos por seção) está construída e
+testada localmente, **aguardando a aprovação do André e o deploy** —
+só layout, sem migration nem secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 27** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 28** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
 | Banco | D1 `lideranca-db` (migrations `0001`–`0006`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
@@ -517,6 +514,37 @@ co-líder, ordem, ativo; seed idempotente por tipo+nome). API:
 tudo exigindo a permissão `ministerios`. Preview local com dados
 fictícios: `../preview-v27/ministerios-desktop.html`.
 
+### Barra de menu abaixo do header (versão 28)
+
+Com 6 abas (Reembolsos, Inscrições, Listas, NO FRONT, Ministérios,
+Usuários), o header do painel ficou bagunçado. Na v28 o header fica
+enxuto — **os dois logos totalmente pretos lado a lado** do arquivo
+oficial `LOGO_FAMILIA_PENHA_PRETO.jpeg` (selo circular **FAMÍLIA
+PENHA** = localidade + árvore = logo geral; cópia em
+`~/workspace/icf-penha/identidade/logo-familia-penha-preto-oficial.jpeg`,
+usado como está, só redimensionado — logo nunca se recolore nem se
+redesenha), **sem o nome digitado**, subtítulo discreto
+"Painel da Liderança · Administração da igreja", perfil logado +
+**Sair** à direita. No **login** vai **só o selo preto oficial**
+Família Penha; no header da tela pública (liderança e aplicativo), os
+dois logos pretos oficiais —
+e as abas descem para uma **barra de menu logo abaixo**, fixa junto do
+header: botões bonitos e organizados, um por seção, com ícone + rótulo,
+espaçamento uniforme ocupando a largura e a aba ativa destacada em
+verde claro. Paleta conforme a skill `familia-penha-design`
+(`~/workspace/custom-skills/familia-penha-design/SKILL.md`, definida
+por André em 2026-12-29): **cinza** de base, **preto só como tinta**
+(nunca bloco/botão pesado) e **verde da árvore** (`#2e7443`/`#5ba34d`)
+como acento — ícones e faixas em verdes/cinzas, sem laranja/roxo/azul;
+âmbar/vermelho só como semântica de estado (fila/erro). A mesma paleta
+vale para a tela pública. Só aparece a aba que o usuário tem permissão
+de ver, como antes; na tela de login a barra some. Nada mudou de
+função, API ou permissão — só layout de `public/admin.html` e
+paleta/logo de `public/index.html` (foco
+desktop; em tela estreita a barra rola na horizontal). Preview local
+com dados fictícios (visão master, 6 abas):
+`../preview-v28/painel-desktop.html`.
+
 ## Decisão de storage: R2, com fallback no D1
 
 Conferido na documentação da Cloudflare em 28/12/2026:
@@ -591,11 +619,26 @@ da lista sem líder, permissão `ministerios` entrando para usuário do
 banco e 403 para legado cleide/sidao e usuário comum, só o master
 concedendo a permissão, CRUD de caixinha de pastor/ministério,
 validações, reordenar dentro do nível e Governo protegido contra
-remoção). Resultado na entrega da v27: **50/50 passando**.
+remoção). A v28 é só layout do painel (barra de menu), sem API nova;
+o teste de `/health` passou a esperar a versão 28. Resultado na
+entrega da v28: **50/50 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
+
+## Como publicar a versão 28 (barra de menu do painel)
+
+Só layout: **sem migration, sem secret novo, sem domínio novo**.
+
+1. André aprova o preview em `../preview-v28/` (painel desktop, visão
+   master com as 6 abas na barra abaixo do header).
+2. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho.
+3. Conferência: rodapé **versão 28** nos dois endereços e no painel;
+   header enxuto (logo/título à esquerda, perfil + Sair à direita) e
+   barra de menu abaixo com botões por seção, ativa destacada; entrar
+   como Cleide/Sidao e conferir que só aparecem as abas de cada um.
 
 ## Como publicar a versão 27 (ministérios/organograma; acumula v25+v26)
 

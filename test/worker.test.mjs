@@ -1057,9 +1057,9 @@ test("APIs públicas segregadas: membros só inscrição; liderança sem inscri�
     { ...INSCRICAO, evento_id: evento.id })).status, 404);
   // Health diz versão e modo de cada endereço
   const saudeApp = await (await chamarApp(env, "/health")).json();
-  assert.deepEqual([saudeApp.versao, saudeApp.modo], [27, "aplicativo"]);
+  assert.deepEqual([saudeApp.versao, saudeApp.modo], [28, "aplicativo"]);
   const saudeLid = await (await chamar(env, "/health")).json();
-  assert.deepEqual([saudeLid.versao, saudeLid.modo], [27, "lideranca"]);
+  assert.deepEqual([saudeLid.versao, saudeLid.modo], [28, "lideranca"]);
 });
 
 // ---------- ministérios: organograma do governo (versão 27) ----------

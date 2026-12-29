@@ -1318,7 +1318,7 @@ export default {
     const modo = modoDoEndereco(url.hostname, url.search);
     try {
       if (caminho === "/health")
-        return json({ ok: true, app: "lideranca-site", versao: 27, modo });
+        return json({ ok: true, app: "lideranca-site", versao: 28, modo });
       // Painel admin só no endereço da liderança. No dos membros é 404
       // elegante, SEM redirecionar: o link da liderança não é divulgado.
       if ((caminho === "/admin.html" || caminho === "/admin") && modo !== "lideranca")
