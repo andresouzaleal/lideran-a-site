@@ -4,22 +4,22 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência,
 NO FRONT e Inscrição de Eventos), no mesmo padrão do curso de casais:
 código no GitHub, deploy automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 27 no ar** em `lideranca.familiapenha.com.br` (só
+**Estado: versão 28 no ar** em `lideranca.familiapenha.com.br` (só
 líderes, link não divulgado) e `aplicativo.familiapenha.com.br` (todos
 os membros), mesmo Worker `lideran-a-site`, D1 `lideranca-db`, R2
 `lideranca-arquivos` (André decidiu virar tudo para a Cloudflare, o
-antigo nunca esteve em produção). A **versão 28** (barra de menu abaixo
-do header do painel, com botões bonitos por seção) está construída e
-testada localmente, **aguardando a aprovação do André e o deploy** —
-só layout, sem migration nem secret novo.
+antigo nunca esteve em produção). A **versão 29** (organograma com
+caixinhas menores, foto em todas e pastores sem líder/co-líder) está
+construída e testada localmente, **aguardando a aprovação do André e o
+deploy** — tem a migration `0007_organograma_foto.sql`, sem secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 28** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 29** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
-| Banco | D1 `lideranca-db` (migrations `0001`–`0006`) | Planilha "Reembolsos Família Penha" |
+| Banco | D1 `lideranca-db` (migrations `0001`–`0007`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
 | Painel admin (3 perfis) | `public/admin.html`, um secret por perfil | Acesso à planilha |
 | Configuração | `cloudflare.config.ts` (cf), `vite.config.ts`, `package.json` | — |
@@ -498,21 +498,29 @@ Organograma visual em três níveis, com linha de ligação entre eles:
 | **Pastores** | Começa vazio (nenhum nome inventado); **+ Pastor** adiciona caixinhas |
 | **Ministérios** | Seed com os ministérios da lista atual do app (Casais, Cesta Básica, Diaconia, Escola biblica, Homens, Intercessão, Jovens, Limpeza, Louvor, Manutenção, Mulheres, Reforma, Outros — Governo/Pastores já são os níveis acima), ainda sem líder/co-líder |
 
-Cada caixinha é colorida (paleta de 10 cores), com ícone, nome,
-cargo/detalhe e, fora do Governo, **líder e co-líder** visíveis (ou
-"a definir" discreto enquanto não preencherem). Clicar na caixinha abre
-o editor (nome, cargo/detalhe, líder, co-líder, ícone, cor, ativa/
-inativa e remover — Governo não remove); **+ Pastor**/**+ Ministério**
-criam caixinhas novas e as setinhas ← → reordenam dentro do nível. O
-cabeçalho conta quantos ministérios já têm líder definido.
+Cada caixinha é colorida (tons de verde/cinza da identidade), com
+ícone ou **foto** (v29), nome e cargo. **Governo e Pastores mostram só
+nome + cargo** (pastor é sempre "Pastor", sem líder/co-líder — pedido
+do André em 2026-12-29); **Ministérios** mostram **líder e co-líder**
+(ou "a definir" discreto). Clicar na caixinha abre o editor (nome,
+cargo/detalhe fora dos pastores, líder/co-líder só em ministério,
+foto com remover, ícone, cor, ativa/inativa e remover — Governo não
+remove); **+ Pastor**/**+ Ministério** criam caixinhas novas e as
+setinhas ← → reordenam dentro do nível. O cabeçalho conta quantos
+ministérios já têm líder definido. Caixinhas menores desde a v29
+(mais por linha, leitura rápida no desktop).
 
-Dados na migration `0006_ministerios.sql` (tabela `organograma_caixas`:
-tipo governo/pastor/ministerio, nome, detalhe, cor, ícone, líder,
-co-líder, ordem, ativo; seed idempotente por tipo+nome). API:
-`GET/POST /api/admin/ministerios`, `PATCH/DELETE
-/api/admin/ministerios/:id` e `POST /api/admin/ministerios/reordenar`,
-tudo exigindo a permissão `ministerios`. Preview local com dados
-fictícios: `../preview-v27/ministerios-desktop.html`.
+Dados nas migrations `0006_ministerios.sql` (tabela
+`organograma_caixas`: tipo governo/pastor/ministerio, nome, detalhe,
+cor, ícone, líder, co-líder, ordem, ativo; seed idempotente por
+tipo+nome) e `0007_organograma_foto.sql` (coluna `foto_chave`; limpa
+líder/co-líder de Governo/Pastores). A foto fica no R2 ou, sem o
+binding, em partes no D1, e é servida só com a permissão
+`ministerios`. API: `GET/POST /api/admin/ministerios`, `PATCH/DELETE
+/api/admin/ministerios/:id`, `GET /api/admin/ministerios/:id/foto` e
+`POST /api/admin/ministerios/reordenar`, tudo exigindo a permissão
+`ministerios`. Preview local com dados fictícios:
+`../preview-v29/ministerios.html`.
 
 ### Barra de menu abaixo do header (versão 28)
 
@@ -621,11 +629,31 @@ concedendo a permissão, CRUD de caixinha de pastor/ministério,
 validações, reordenar dentro do nível e Governo protegido contra
 remoção). A v28 é só layout do painel (barra de menu), sem API nova;
 o teste de `/health` passou a esperar a versão 28. Resultado na
-entrega da v28: **50/50 passando**.
+entrega da v28: **50/50 passando**. A v29 cobre a foto do organograma
+(colocar/trocar/remover em Governo, Pastor e Ministério, baixar só
+com a permissão `ministerios` — 403 legado, 401 sem sessão —, foto
+inválida recusada sem gravar, remover caixinha apaga o arquivo,
+fallback D1 sem R2) e pastor/governo sem líder/co-líder mesmo se o
+cliente mandar. Resultado na entrega da v29: **52/52 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
+
+## Como publicar a versão 29 (organograma: foto e caixinhas menores)
+
+**Tem uma migration** (`0007_organograma_foto.sql`), nenhum secret novo.
+
+1. André aprova o preview em `../preview-v29/ministerios.html`
+   (caixinhas menores, foto-placeholder em parte delas, pastores só
+   com nome + "Pastor").
+2. **Aplicar a migration `0007_organograma_foto.sql` no D1 de
+   produção ANTES do deploy** (coluna `foto_chave`; não reaplicar).
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho.
+4. Conferência: rodapé **versão 29** nos dois endereços e no painel;
+   na aba Ministérios, colocar uma foto numa caixinha de cada nível,
+   conferir que aparece redonda, remover e conferir que volta o ícone.
 
 ## Como publicar a versão 28 (barra de menu do painel)
 

@@ -396,52 +396,62 @@
        background: var(--verde); flex: none; }
 
 
-  /* ---------- ministérios: organograma (v27) ---------- */
-  .org-nivel { margin-top: 8px; }
-  .org-nivel > h3 { text-align: center; font-size: 15px; letter-spacing: .14em;
-       text-transform: uppercase; color: var(--cinza); margin: 26px 0 14px; }
-  .org-nivel:first-of-type > h3 { margin-top: 4px; }
-  .org-ligacao { width: 2px; height: 34px; margin: 2px auto 0;
+  /* ---------- ministérios: organograma (v27; menor + foto na v29) ---------- */
+  .org-nivel { margin-top: 6px; }
+  .org-nivel > h3 { text-align: center; font-size: 13px; letter-spacing: .14em;
+       text-transform: uppercase; color: var(--cinza); margin: 18px 0 10px; }
+  .org-nivel:first-of-type > h3 { margin-top: 2px; }
+  .org-ligacao { width: 2px; height: 22px; margin: 2px auto 0;
        background: repeating-linear-gradient(#c9c6ba 0 5px, transparent 5px 10px); }
-  .org-grade { display: grid; gap: 16px; }
-  .org-grade.governo { grid-template-columns: repeat(3, minmax(220px, 1fr));
-       max-width: 980px; margin: 0 auto; }
-  .org-grade.pastores { grid-template-columns: repeat(auto-fit, minmax(240px, 320px));
+  .org-grade { display: grid; gap: 10px; }
+  .org-grade.governo { grid-template-columns: repeat(3, minmax(170px, 1fr));
+       max-width: 760px; margin: 0 auto; }
+  .org-grade.pastores { grid-template-columns: repeat(auto-fit, minmax(180px, 240px));
        justify-content: center; }
-  .org-grade.ministerios { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); }
+  .org-grade.ministerios { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
   @media (max-width: 900px) { .org-grade.governo { grid-template-columns: 1fr; } }
   .caixa-org { --cor: var(--verde); position: relative; text-align: left;
        background: color-mix(in srgb, var(--cor) 7%, #fff);
        border: 1.5px solid color-mix(in srgb, var(--cor) 45%, #fff);
-       border-top: 6px solid var(--cor); border-radius: 18px;
-       padding: 18px 18px 14px; box-shadow: var(--sombra); cursor: pointer;
+       border-top: 4px solid var(--cor); border-radius: 14px;
+       padding: 12px 12px 10px; box-shadow: var(--sombra); cursor: pointer;
        transition: transform .1s ease, box-shadow .12s ease; }
   .caixa-org:hover { transform: translateY(-2px);
-       box-shadow: 0 4px 10px rgba(20,20,20,.07), 0 18px 38px rgba(20,20,20,.12); }
+       box-shadow: 0 4px 10px rgba(20,20,20,.07), 0 14px 28px rgba(20,20,20,.10); }
   .caixa-org.editando { outline: 3px solid var(--cor); outline-offset: 2px; }
   .caixa-org.inativa { opacity: .55; filter: grayscale(.5); }
-  .caixa-org .icone { width: 52px; height: 52px; border-radius: 16px;
+  .caixa-org .icone { width: 40px; height: 40px; border-radius: 12px;
        display: flex; align-items: center; justify-content: center;
-       font-size: 27px; background: color-mix(in srgb, var(--cor) 16%, #fff);
+       font-size: 21px; background: color-mix(in srgb, var(--cor) 16%, #fff);
        border: 1.5px solid color-mix(in srgb, var(--cor) 35%, #fff); }
-  .caixa-org h4 { margin: 12px 0 2px; font-size: 18px; letter-spacing: -.01em; }
+  .caixa-org .foto-org { width: 40px; height: 40px; border-radius: 50%;
+       object-fit: cover; display: block;
+       border: 1.5px solid color-mix(in srgb, var(--cor) 45%, #fff); }
+  .caixa-org h4 { margin: 8px 0 1px; font-size: 15.5px; letter-spacing: -.01em; }
   .caixa-org .detalhe { margin: 0; color: var(--cor); font-weight: 700;
-       font-size: 13.5px; text-transform: uppercase; letter-spacing: .05em; }
-  .caixa-org .pessoas { margin-top: 12px; display: grid; gap: 5px;
-       font-size: 14.5px; }
+       font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .caixa-org .pessoas { margin-top: 8px; display: grid; gap: 3px;
+       font-size: 13px; }
   .caixa-org .pessoas .cargo { color: var(--cinza); font-weight: 700;
-       font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+       font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
        margin-right: 6px; }
   .caixa-org .a-definir { color: #9a978c; font-style: italic; }
-  .caixa-org .org-acoes { display: flex; gap: 6px; margin-top: 14px;
+  .caixa-org .org-acoes { display: flex; gap: 5px; margin-top: 9px;
        border-top: 1px dashed color-mix(in srgb, var(--cor) 35%, #fff);
-       padding-top: 10px; }
-  .caixa-org .org-acoes button { min-height: 36px; min-width: 42px;
-       padding: 5px 12px; font-size: 14px; border-radius: 9px; }
+       padding-top: 7px; }
+  .caixa-org .org-acoes button { min-height: 30px; min-width: 36px;
+       padding: 3px 9px; font-size: 13px; border-radius: 8px; }
   .caixa-org .org-acoes .editar-dica { margin-left: auto; color: var(--cinza);
-       font-size: 13px; align-self: center; }
+       font-size: 12px; align-self: center; }
   .org-vazio { text-align: center; color: var(--cinza); border: 1.5px dashed #cfccc2;
-       border-radius: 16px; padding: 22px; max-width: 640px; margin: 0 auto; }
+       border-radius: 14px; padding: 16px; max-width: 640px; margin: 0 auto; }
+  .org-foto-editor { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  .org-foto-editor img { width: 56px; height: 56px; border-radius: 50%;
+       object-fit: cover; border: 1.5px solid var(--borda); }
+  .org-foto-editor .sem-foto { width: 56px; height: 56px; border-radius: 50%;
+       display: flex; align-items: center; justify-content: center; font-size: 24px;
+       background: #eef2ec; border: 1.5px dashed #b9beb4; }
+  .org-foto-editor input[type=file] { max-width: 280px; }
   .org-editor { margin-bottom: 20px; }
   .org-editor .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   @media (max-width: 720px) { .org-editor .grade { grid-template-columns: 1fr; } }
@@ -666,20 +676,21 @@
       </div>
       <p class="sub" style="color:var(--cinza);margin:-6px 0 16px">
         Organograma da igreja — área do governo. Clique numa caixinha para
-        editar nome, cor, ícone, líder e co-líder; as setinhas mudam a ordem.
+        editar nome, foto, cor e ícone (ministérios também líder e co-líder);
+        as setinhas mudam a ordem.
       </p>
       <div class="painel org-editor" id="form-caixa" hidden>
         <h3 id="org-editor-titulo">Editar caixinha</h3>
         <div class="grade">
           <div><label for="org-nome">Nome</label>
             <input type="text" id="org-nome" maxlength="80" autocomplete="off"></div>
-          <div><label for="org-detalhe">Cargo / detalhe (opcional)</label>
+          <div id="org-campo-detalhe"><label for="org-detalhe">Cargo / detalhe (opcional)</label>
             <input type="text" id="org-detalhe" maxlength="80" autocomplete="off"
                    placeholder="Ex.: Presidente"></div>
-          <div><label for="org-lider">Líder</label>
+          <div id="org-campo-lider"><label for="org-lider">Líder</label>
             <input type="text" id="org-lider" maxlength="120" autocomplete="off"
                    placeholder="Nome do líder"></div>
-          <div><label for="org-co-lider">Co-líder</label>
+          <div id="org-campo-co-lider"><label for="org-co-lider">Co-líder</label>
             <input type="text" id="org-co-lider" maxlength="120" autocomplete="off"
                    placeholder="Nome do co-líder"></div>
           <div><label for="org-icone">Ícone</label>
@@ -687,6 +698,13 @@
           <div><label>Mostrar no organograma</label>
             <label class="caixinha" style="margin-top:8px">
               <input type="checkbox" id="org-ativo" checked> Caixinha ativa</label></div>
+        </div>
+        <label for="org-foto">Foto (opcional)</label>
+        <div class="org-foto-editor">
+          <img id="org-foto-preview" alt="Foto da caixinha" hidden>
+          <span class="sem-foto" id="org-foto-vazia" aria-hidden="true">📷</span>
+          <input type="file" id="org-foto" accept="image/*">
+          <button type="button" class="claro" id="org-foto-remover" hidden>Remover foto</button>
         </div>
         <label>Cor da caixinha</label>
         <div class="paleta" id="org-paleta"></div>
@@ -741,7 +759,7 @@
   </div>
 </main>
 <footer>
-  <span>Família Penha · Painel da Liderança · versão 28</span>
+  <span>Família Penha · Painel da Liderança · versão 29</span>
   <span class="faixa" aria-hidden="true"></span>
 </footer>
 <div id="aviso" role="alert"></div>
@@ -2104,6 +2122,8 @@
   ];
   let todasCaixas = [];
   let caixaEditando = null; // {id} existente ou {tipo} nova
+  let orgFotoPendente = null; // data URL da foto nova, ainda não salva
+  let orgRemoverFoto = false;
 
   function caixaOrganograma(c) {
     const artigo = document.createElement('article');
@@ -2113,19 +2133,29 @@
     artigo.tabIndex = 0;
     artigo.setAttribute('role', 'button');
     artigo.setAttribute('aria-label', 'Editar ' + c.nome);
-    const icone = document.createElement('div');
-    icone.className = 'icone';
-    icone.textContent = c.icone;
+    if (c.foto_url) {
+      const foto = document.createElement('img');
+      foto.className = 'foto-org';
+      foto.src = c.foto_url;
+      foto.alt = 'Foto de ' + c.nome;
+      foto.loading = 'lazy';
+      artigo.append(foto);
+    } else {
+      const icone = document.createElement('div');
+      icone.className = 'icone';
+      icone.textContent = c.icone;
+      artigo.append(icone);
+    }
     const nome = document.createElement('h4');
     nome.textContent = c.nome;
-    artigo.append(icone, nome);
+    artigo.append(nome);
     if (c.detalhe) {
       const detalhe = document.createElement('p');
       detalhe.className = 'detalhe';
       detalhe.textContent = c.detalhe;
       artigo.append(detalhe);
     }
-    if (c.tipo !== 'governo') {
+    if (c.tipo === 'ministerio') {
       const pessoas = document.createElement('div');
       pessoas.className = 'pessoas';
       for (const [cargo, pessoa] of [['Líder', c.lider], ['Co-líder', c.co_lider]]) {
@@ -2145,7 +2175,7 @@
       const badge = document.createElement('span');
       badge.className = 'badge inativo';
       badge.textContent = 'Inativa';
-      badge.style.marginTop = '10px';
+      badge.style.marginTop = '8px';
       artigo.append(badge);
     }
     const acoes = document.createElement('div');
@@ -2230,6 +2260,45 @@
     desenharOrganograma();
   }
 
+  function mostrarFotoEditor(url) {
+    const img = $('org-foto-preview');
+    img.hidden = !url;
+    if (url) img.src = url; else img.removeAttribute('src');
+    $('org-foto-vazia').hidden = !!url;
+    $('org-foto-remover').hidden = !url;
+  }
+
+  // Reduz a foto no navegador (máx. 800px, JPEG) antes de enviar.
+  async function prepararFotoOrg(arquivo) {
+    const bitmap = await createImageBitmap(arquivo);
+    const escala = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+    canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  $('org-foto').onchange = async e => {
+    const arquivo = e.target.files?.[0];
+    if (!arquivo) return;
+    try {
+      orgFotoPendente = await prepararFotoOrg(arquivo);
+      orgRemoverFoto = false;
+      mostrarFotoEditor(orgFotoPendente);
+    } catch {
+      $('org-erro').textContent = 'Não consegui ler essa foto. Tente outra imagem.';
+      $('org-erro').hidden = false;
+      e.target.value = '';
+    }
+  };
+  $('org-foto-remover').onclick = () => {
+    orgFotoPendente = null;
+    orgRemoverFoto = true;
+    $('org-foto').value = '';
+    mostrarFotoEditor(null);
+  };
+
   function abrirEditorCaixa(c) {
     caixaEditando = c.id ? { id: c.id, tipo: c.tipo } : { tipo: c.tipo };
     $('org-editor-titulo').textContent = c.id
@@ -2240,6 +2309,14 @@
     $('org-lider').value = c.lider || '';
     $('org-co-lider').value = c.co_lider || '';
     $('org-ativo').checked = c.ativo !== false;
+    // Pastor é só nome + "Pastor"; líder/co-líder só em ministério (v29).
+    $('org-campo-detalhe').hidden = c.tipo === 'pastor';
+    $('org-campo-lider').hidden = c.tipo !== 'ministerio';
+    $('org-campo-co-lider').hidden = c.tipo !== 'ministerio';
+    orgFotoPendente = null;
+    orgRemoverFoto = false;
+    $('org-foto').value = '';
+    mostrarFotoEditor(c.foto_url || null);
     const iconeSel = $('org-icone');
     iconeSel.replaceChildren(...ICONES_ORG.map(i => {
       const o = document.createElement('option');
@@ -2287,6 +2364,8 @@
       lider: $('org-lider').value, co_lider: $('org-co-lider').value,
       icone: $('org-icone').value, ativo: $('org-ativo').checked,
       cor: document.querySelector('input[name=org-cor]:checked')?.value,
+      ...(orgFotoPendente ? { foto: orgFotoPendente } : {}),
+      ...(orgRemoverFoto && !orgFotoPendente ? { remover_foto: true } : {}),
     };
     try {
       if (caixaEditando?.id) {
@@ -2349,6 +2428,10 @@
     $('eventos-admin').replaceChildren();
     todasCaixas = [];
     caixaEditando = null;
+    orgFotoPendente = null;
+    orgRemoverFoto = false;
+    $('org-foto').value = '';
+    mostrarFotoEditor(null);
     $('organograma').replaceChildren();
     $('form-caixa').hidden = true;
     todosUsuarios = [];

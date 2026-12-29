@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker, { proximaTerca, modoDoEndereco, apiPermitidaNoModo } from "../src/index.js";
 
-const MIGRATION = ["0001_init.sql", "0002_prover.sql", "0003_reembolso_fotos.sql", "0004_eventos_inscricoes.sql", "0005_usuarios.sql", "0006_ministerios.sql"]
+const MIGRATION = ["0001_init.sql", "0002_prover.sql", "0003_reembolso_fotos.sql", "0004_eventos_inscricoes.sql", "0005_usuarios.sql", "0006_ministerios.sql", "0007_organograma_foto.sql"]
   .map((f) => readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"))
   .join("\n");
 
@@ -33,6 +33,7 @@ class FakeD1 {
 class FakeR2 {
   constructor() { this.objetos = new Map(); }
   async put(chave, bytes) { this.objetos.set(chave, new Uint8Array(bytes)); }
+  async delete(chave) { this.objetos.delete(chave); }
   async get(chave, opcoes) {
     const dados = this.objetos.get(chave);
     if (!dados) return null;
@@ -1057,9 +1058,9 @@ test("APIs públicas segregadas: membros só inscrição; liderança sem inscri�
     { ...INSCRICAO, evento_id: evento.id })).status, 404);
   // Health diz versão e modo de cada endereço
   const saudeApp = await (await chamarApp(env, "/health")).json();
-  assert.deepEqual([saudeApp.versao, saudeApp.modo], [28, "aplicativo"]);
+  assert.deepEqual([saudeApp.versao, saudeApp.modo], [29, "aplicativo"]);
   const saudeLid = await (await chamar(env, "/health")).json();
-  assert.deepEqual([saudeLid.versao, saudeLid.modo], [28, "lideranca"]);
+  assert.deepEqual([saudeLid.versao, saudeLid.modo], [29, "lideranca"]);
 });
 
 // ---------- ministérios: organograma do governo (versão 27) ----------
@@ -1131,6 +1132,9 @@ test("organograma: CRUD de caixinha, reordenar e governo protegido", async () =>
   assert.equal(pastor.status, 201);
   const caixaPastor = (await pastor.json()).caixa;
   assert.equal(caixaPastor.ordem, 1);
+  // Pastor é só nome + "Pastor": detalhe forçado e sem líder/co-líder (v29)
+  assert.deepEqual([caixaPastor.detalhe, caixaPastor.lider, caixaPastor.co_lider],
+    ["Pastor", "", ""]);
   const novo = await postJson(env, "/api/admin/ministerios",
     { tipo: "ministerio", nome: "Infantil", cor: "#db2777", icone: "👶",
       lider: "Líder Teste", co_lider: "Co Teste" }, admin);
@@ -1182,3 +1186,69 @@ test("organograma: CRUD de caixinha, reordenar e governo protegido", async () =>
   assert.ok(!(await listar()).some((c) => c.id === caixaPastor.id));
 });
 
+
+test("organograma: foto em todas as caixinhas, servida só com permissão (v29)", async () => {
+  const env = ambiente();
+  const listar = async () => (await chamar(env, "/api/admin/ministerios",
+    { headers: admin })).json();
+  // Governo nasce sem foto
+  const governo = (await listar()).find((c) => c.tipo === "governo");
+  assert.equal(governo.foto_url, null);
+  assert.equal((await chamar(env,
+    `/api/admin/ministerios/${governo.id}/foto`, { headers: admin })).status, 404);
+  // Colocar foto no Governo editando a caixinha
+  const comFoto = await chamar(env, `/api/admin/ministerios/${governo.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json", ...admin },
+    body: JSON.stringify({ foto: FOTO, lider: "Não entra" }) });
+  assert.equal(comFoto.status, 200);
+  const caixaFoto = (await comFoto.json()).caixa;
+  assert.equal(caixaFoto.foto_url, `/api/admin/ministerios/${governo.id}/foto`);
+  assert.equal(caixaFoto.lider, ""); // governo também sem líder
+  const baixada = await chamar(env, caixaFoto.foto_url, { headers: admin });
+  assert.equal(baixada.status, 200);
+  assert.match(baixada.headers.get("content-type"), /image\/jpeg/);
+  assert.equal(Buffer.from(await baixada.arrayBuffer()).toString(), "foto-jpeg-falsa");
+  // Sem permissão ministerios não baixa a foto; sem sessão é 401
+  const legado = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  assert.equal((await chamar(env, caixaFoto.foto_url,
+    { headers: legado })).status, 403);
+  assert.equal((await chamar(env, caixaFoto.foto_url)).status, 401);
+  // Criar pastor já com foto e ministério já com foto
+  const pastor = (await (await postJson(env, "/api/admin/ministerios",
+    { tipo: "pastor", nome: "Pr. Foto", foto: FOTO,
+      lider: "Não entra", co_lider: "Também não" }, admin)).json()).caixa;
+  assert.deepEqual([pastor.detalhe, pastor.lider, pastor.co_lider],
+    ["Pastor", "", ""]);
+  assert.ok(pastor.foto_url);
+  const ministerio = (await (await postJson(env, "/api/admin/ministerios",
+    { tipo: "ministerio", nome: "Foto Teste", foto: FOTO,
+      lider: "Líder Foto" }, admin)).json()).caixa;
+  assert.ok(ministerio.foto_url);
+  assert.equal(ministerio.lider, "Líder Foto");
+  // Foto inválida é recusada sem gravar
+  assert.equal((await postJson(env, "/api/admin/ministerios",
+    { tipo: "pastor", nome: "Pr. Sem Foto", foto: "não-é-imagem" },
+    admin)).status, 422);
+  assert.ok(!(await listar()).some((c) => c.nome === "Pr. Sem Foto"));
+  // Remover a foto do Governo apaga o arquivo e volta a 404
+  const semFoto = await chamar(env, `/api/admin/ministerios/${governo.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json", ...admin },
+    body: JSON.stringify({ remover_foto: true }) });
+  assert.equal((await semFoto.json()).caixa.foto_url, null);
+  assert.equal((await chamar(env, caixaFoto.foto_url,
+    { headers: admin })).status, 404);
+  assert.equal(env.ARQUIVOS.objetos.size, 2); // pastor + ministério
+  // Remover caixinha com foto apaga o arquivo dela
+  await chamar(env, `/api/admin/ministerios/${pastor.id}`,
+    { method: "DELETE", headers: admin });
+  assert.equal(env.ARQUIVOS.objetos.size, 1);
+});
+
+test("organograma: foto também no fallback D1, sem R2 (v29)", async () => {
+  const env = ambiente({ comR2: false });
+  const pastor = (await (await postJson(env, "/api/admin/ministerios",
+    { tipo: "pastor", nome: "Pr. D1", foto: FOTO }, admin)).json()).caixa;
+  const baixada = await chamar(env, pastor.foto_url, { headers: admin });
+  assert.equal(baixada.status, 200);
+  assert.equal(Buffer.from(await baixada.arrayBuffer()).toString(), "foto-jpeg-falsa");
+});

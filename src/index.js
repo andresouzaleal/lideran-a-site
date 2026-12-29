@@ -109,6 +109,16 @@ async function guardarArquivo(env, chave, bytes, contentType) {
   }
 }
 
+// Apaga um arquivo do R2/D1 (foto trocada/removida do organograma, v29).
+async function apagarArquivo(env, chave) {
+  if (!chave) return;
+  if (env.ARQUIVOS?.delete) {
+    try { await env.ARQUIVOS.delete(chave); } catch {}
+  }
+  await env.DB.prepare("DELETE FROM arquivo_partes WHERE chave=?").bind(chave).run();
+  await env.DB.prepare("DELETE FROM arquivos WHERE chave=?").bind(chave).run();
+}
+
 // Devolve { bytes|stream, contentType, tamanho, inicio, fim } ou null.
 // Suporta Range (bytes=inicio-fim) para o áudio tocar no celular.
 async function lerArquivo(env, chave, rangeHeader) {
@@ -801,21 +811,46 @@ async function adminTrocarSenhaUsuario(env, quem, id, p) {
 }
 
 
-// ---------- ministérios: organograma do governo (v27) ----------
+// ---------- ministérios: organograma do governo (v27; foto na v29) ----------
 // Aba só de quem tem a permissão "ministerios" (master sempre; André
 // marca a caixinha para Sidney/Valério ao criar os acessos deles — os
 // legados cleide/sidao NÃO ganham automaticamente). Hierarquia:
-// Governo -> Pastores -> Ministérios, caixinhas coloridas com ícone,
-// líder e co-líder, editáveis na tela.
+// Governo -> Pastores -> Ministérios. Governo e Pastores mostram só
+// nome + cargo (pastor é sempre "Pastor", sem líder/co-líder — v29);
+// Ministérios têm líder e co-líder. Todas as caixinhas podem ter foto
+// (R2/fallback D1, servida só com a permissão "ministerios").
 const TIPOS_CAIXA = ["governo", "pastor", "ministerio"];
 const CORES_CAIXA = ["#15803d", "#1d4ed8", "#ea580c", "#7e22ce", "#db2777",
   "#0891b2", "#b45309", "#57534e", "#a40000", "#0f766e"];
 const caixaPublica = (c) => ({
-  id: c.id, tipo: c.tipo, nome: c.nome, detalhe: c.detalhe || "",
-  cor: c.cor, icone: c.icone, lider: c.lider || "",
-  co_lider: c.co_lider || "", ordem: c.ordem, ativo: !!c.ativo,
+  id: c.id, tipo: c.tipo, nome: c.nome,
+  detalhe: c.tipo === "pastor" ? "Pastor" : (c.detalhe || ""),
+  cor: c.cor, icone: c.icone,
+  lider: c.tipo === "ministerio" ? (c.lider || "") : "",
+  co_lider: c.tipo === "ministerio" ? (c.co_lider || "") : "",
+  foto_url: c.foto_chave ? `/api/admin/ministerios/${c.id}/foto` : null,
+  ordem: c.ordem, ativo: !!c.ativo,
   criado_em: c.criado_em, atualizado_em: c.atualizado_em,
 });
+
+// Foto da caixinha (v29): uma imagem (a tela reduz antes de enviar).
+// Aceita JPEG/PNG/WebP em data URL; devolve { b64, contentType, ext }.
+function validarFotoCaixa(p) {
+  if (!p?.foto) return null;
+  const foto = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(p.foto);
+  if (!foto)
+    throw new HttpError(422, "A foto não é uma imagem válida. Envie de novo.");
+  if (foto[2].length > MAX_FOTO_B64)
+    throw new HttpError(422, "A foto é grande demais.");
+  return { b64: foto[2], contentType: `image/${foto[1]}`,
+           ext: foto[1] === "jpeg" ? "jpg" : foto[1] };
+}
+
+async function guardarFotoCaixa(env, foto) {
+  const chave = `organograma/${crypto.randomUUID()}.${foto.ext}`;
+  await guardarArquivo(env, chave, b64ParaBytes(foto.b64), foto.contentType);
+  return chave;
+}
 
 async function adminListarCaixas(env) {
   const { results } = await env.DB.prepare(
@@ -842,9 +877,11 @@ function validarDadosCaixa(p, atual = {}) {
     throw new HttpError(422, "Ordem inválida.");
   return {
     tipo, nome, cor, icone, ordem,
-    detalhe: texto(p?.detalhe ?? atual.detalhe, 80),
-    lider: texto(p?.lider ?? atual.lider, 120),
-    co_lider: texto(p?.co_lider ?? atual.co_lider, 120),
+    // Pastor é só nome + "Pastor" (v29); Governo usa o cargo livre.
+    detalhe: tipo === "pastor" ? "Pastor"
+      : texto(p?.detalhe ?? atual.detalhe, 80),
+    lider: tipo === "ministerio" ? texto(p?.lider ?? atual.lider, 120) : "",
+    co_lider: tipo === "ministerio" ? texto(p?.co_lider ?? atual.co_lider, 120) : "",
     ativo: p?.ativo === undefined
       ? (atual.ativo === undefined ? true : !!atual.ativo) : !!p.ativo,
   };
@@ -860,6 +897,7 @@ async function garantirNomeCaixaLivre(env, tipo, nome, excetoId = null) {
 
 async function adminCriarCaixa(env, p) {
   const dados = validarDadosCaixa(p);
+  const foto = validarFotoCaixa(p);
   if (dados.tipo === "governo")
     throw new HttpError(422,
       "O nível Governo é fixo (presidente, vice e tesoureiro) — edite as caixinhas existentes.");
@@ -870,14 +908,16 @@ async function adminCriarCaixa(env, p) {
       .bind(dados.tipo).first();
     dados.ordem = Number(maior?.maior || 0) + 1;
   }
+  const fotoChave = foto ? await guardarFotoCaixa(env, foto) : null;
   const agora = nowIso();
   const r = await env.DB.prepare(
     `INSERT INTO organograma_caixas
-       (tipo, nome, detalhe, cor, icone, lider, co_lider, ordem, ativo,
-        criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+       (tipo, nome, detalhe, cor, icone, lider, co_lider, foto_chave,
+        ordem, ativo, criado_em, atualizado_em)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(dados.tipo, dados.nome, dados.detalhe, dados.cor, dados.icone,
-         dados.lider, dados.co_lider, dados.ordem, dados.ativo ? 1 : 0,
-         agora, agora).run();
+         dados.lider, dados.co_lider, fotoChave, dados.ordem,
+         dados.ativo ? 1 : 0, agora, agora).run();
   const c = await env.DB.prepare("SELECT * FROM organograma_caixas WHERE id=?")
     .bind(r.meta?.last_row_id).first();
   return { ok: true, caixa: caixaPublica(c) };
@@ -893,13 +933,31 @@ async function buscarCaixa(env, id) {
 async function adminEditarCaixa(env, id, p) {
   const atual = await buscarCaixa(env, id);
   const dados = validarDadosCaixa({ ...p, tipo: atual.tipo }, atual);
+  const foto = validarFotoCaixa(p);
   await garantirNomeCaixaLivre(env, dados.tipo, dados.nome, id);
+  // Foto nova troca a antiga; remover_foto limpa; sem os dois, mantém.
+  let fotoChave = atual.foto_chave || null;
+  if (foto) fotoChave = await guardarFotoCaixa(env, foto);
+  else if (p?.remover_foto) fotoChave = null;
   await env.DB.prepare(
     `UPDATE organograma_caixas SET nome=?, detalhe=?, cor=?, icone=?,
-       lider=?, co_lider=?, ordem=?, ativo=?, atualizado_em=? WHERE id=?`
+       lider=?, co_lider=?, foto_chave=?, ordem=?, ativo=?,
+       atualizado_em=? WHERE id=?`
   ).bind(dados.nome, dados.detalhe, dados.cor, dados.icone, dados.lider,
-         dados.co_lider, dados.ordem, dados.ativo ? 1 : 0, nowIso(), id).run();
+         dados.co_lider, fotoChave, dados.ordem, dados.ativo ? 1 : 0,
+         nowIso(), id).run();
+  if (atual.foto_chave && atual.foto_chave !== fotoChave)
+    await apagarArquivo(env, atual.foto_chave);
   return { ok: true, caixa: caixaPublica(await buscarCaixa(env, id)) };
+}
+
+// Foto da caixinha: só com a permissão "ministerios" (rota admin).
+async function adminFotoCaixa(env, id) {
+  const c = await buscarCaixa(env, id);
+  if (!c.foto_chave) throw new HttpError(404, "Caixinha sem foto.");
+  const arq = await lerArquivo(env, c.foto_chave);
+  if (!arq) throw new HttpError(404, "Foto não encontrada.");
+  return respostaArquivo(arq);
 }
 
 async function adminRemoverCaixa(env, id) {
@@ -908,6 +966,7 @@ async function adminRemoverCaixa(env, id) {
     throw new HttpError(422,
       "As caixinhas do Governo não podem ser removidas — edite nome/cargo se precisar.");
   await env.DB.prepare("DELETE FROM organograma_caixas WHERE id=?").bind(id).run();
+  await apagarArquivo(env, atual.foto_chave);
   return { ok: true, id };
 }
 
@@ -1318,7 +1377,7 @@ export default {
     const modo = modoDoEndereco(url.hostname, url.search);
     try {
       if (caminho === "/health")
-        return json({ ok: true, app: "lideranca-site", versao: 28, modo });
+        return json({ ok: true, app: "lideranca-site", versao: 29, modo });
       // Painel admin só no endereço da liderança. No dos membros é 404
       // elegante, SEM redirecionar: o link da liderança não é divulgado.
       if ((caminho === "/admin.html" || caminho === "/admin") && modo !== "lideranca")
@@ -1480,6 +1539,11 @@ export default {
         if (caminho === "/api/admin/ministerios/reordenar" && metodo === "POST") {
           await exigirAdmin(env, request, "ministerios");
           return json(await adminReordenarCaixas(env, await corpoJson(request)));
+        }
+        m = /^\/api\/admin\/ministerios\/(\d+)\/foto$/.exec(caminho);
+        if (m && metodo === "GET") {
+          await exigirAdmin(env, request, "ministerios");
+          return await adminFotoCaixa(env, Number(m[1]));
         }
         m = /^\/api\/admin\/ministerios\/(\d+)$/.exec(caminho);
         if (m && (metodo === "PUT" || metodo === "PATCH")) {
