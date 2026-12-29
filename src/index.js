@@ -1,7 +1,10 @@
 // App Família Penha — Worker (Cloudflare, plano gratuito)
-// Reembolsos, Controle de Frequência (ata), NO FRONT e Inscrição de
-// Eventos (v24), equivalentes à versão Google Apps Script (v9) no que
-// ela tinha, sem login para o público.
+// Um sistema só, dois endereços (v26): lideranca.familiapenha.com.br
+// (só líderes: reembolsos, frequência, NO FRONT, requisições e o painel
+// admin — link NÃO divulgado) e aplicativo.familiapenha.com.br (todos os
+// membros: Inscrição de Eventos e, depois, outras opções). Mesmo Worker,
+// mesmo D1/R2 e mesmo admin alimentando os dois. Gestão de Usuários (v25).
+// Sem login para o público.
 // Bindings: DB (D1 lideranca-db), ARQUIVOS (R2 lideranca-arquivos, opcional),
 // ASSETS (static assets). Secrets do painel /admin.html, um por perfil:
 // ADMIN_PASSWORD (Geral), SECRETARIA_PASSWORD (Secretária) e
@@ -52,6 +55,33 @@ export function proximaTerca(base = new Date()) {
   const d = new Date(Date.UTC(+p.year, +p.month - 1, +p.day));
   d.setUTCDate(d.getUTCDate() + (((2 - d.getUTCDay() + 7) % 7) || 7));
   return d.toISOString().slice(0, 10);
+}
+
+// ---------- dois endereços, um sistema (v26) ----------
+// O hostname decide o modo: "lideranca" (líderes) ou "aplicativo"
+// (membros). Host desconhecido (localhost, workers.dev, preview de
+// arquivo) cai no modo seguro "aplicativo" — nada de liderança aparece
+// por acidente — e aceita ?app=lideranca|aplicativo para testar os dois
+// menus localmente. Nos dois domínios de produção o parâmetro é
+// IGNORADO: vale só o hostname (membro não vira liderança com ?app=).
+export function modoDoEndereco(hostname, busca = "") {
+  const host = String(hostname || "").toLowerCase();
+  if (host === "lideranca.familiapenha.com.br" || host.startsWith("lideranca."))
+    return "lideranca";
+  if (host === "aplicativo.familiapenha.com.br" || host.startsWith("aplicativo."))
+    return "aplicativo";
+  const app = new URLSearchParams(busca || "").get("app");
+  return app === "lideranca" ? "lideranca" : "aplicativo";
+}
+// APIs públicas de cada modo: no endereço dos membros só inscrição de
+// eventos; no da liderança, reembolsos/frequência/NO FRONT/listas. O
+// admin (/api/admin/* e /admin.html) só existe no modo liderança.
+const APIS_MEMBROS = ["/api/eventos", "/api/inscricoes"];
+const APIS_LIDERANCA = ["/api/listas", "/api/reembolsos", "/api/frequencia", "/api/front/"];
+export function apiPermitidaNoModo(modo, caminho) {
+  if (caminho.startsWith("/api/admin/")) return modo === "lideranca";
+  const lista = modo === "lideranca" ? APIS_LIDERANCA : APIS_MEMBROS;
+  return lista.some((p) => caminho === p || caminho.startsWith(p));
 }
 
 function b64ParaBytes(b64) {
@@ -433,20 +463,55 @@ async function baixarAudio(env, request, audioId) {
   return respostaArquivo(arq);
 }
 
-// ---------- painel admin (3 perfis, usuário + senha) ----------
-// O usuário digitado identifica o perfil e a senha é validada contra o
-// secret daquele perfil — senhas iguais entre perfis não misturam acessos.
-// A trava é por rota, no servidor.
+// ---------- painel admin (master, perfis legados e usuários, v25) ----------
+// Três formas de entrar, todas com trava por rota no servidor:
+// 1. Admin MASTER: usuário "andre" + secret ADMIN_PASSWORD. Não depende
+//    do banco, nunca fica trancado fora e ninguém apaga/desativa o master
+//    pela tela. Tem todas as permissões, inclusive gerenciar usuários.
+// 2. Perfis legados por secret (compatibilidade): "cleide"
+//    (SECRETARIA_PASSWORD = reembolsos+inscricoes) e "sidao"
+//    (MIDIAS_PASSWORD = NO FRONT). Continuam valendo para ninguém ficar
+//    trancado na virada; quando o André criar os usuários deles na aba
+//    Usuários e confirmar que entraram, pode aposentar os dois secrets
+//    (ver README).
+// 3. Usuários do banco (aba Usuários, v25): login é o E-MAIL + senha
+//    (hash PBKDF2 com salt, nunca em claro), com as permissões marcadas
+//    nas caixinhas: reembolsos, inscricoes, listas, no_front,
+ //    ministerios, usuarios.
+//    Usuário desativado não entra, e permissão alterada vale na hora
+//    (a sessão confere o banco a cada requisição).
+// "usuarios" (gestão de usuários) pode ser concedida pelo André, mas só
+// o MASTER concede ou retira essa permissão, e quem a tem sem ser master
+// não edita/desativa outro usuário que também a tenha — assim ninguém
+// toma o painel nem tranca o André fora.
+const PERMISSOES = ["reembolsos", "inscricoes", "listas", "no_front",
+  "ministerios", "usuarios"];
+const ROTULOS_PERMISSAO = {
+  reembolsos: "Reembolsos", inscricoes: "Inscrições", listas: "Listas",
+  no_front: "NO FRONT", ministerios: "Ministérios", usuarios: "Usuários",
+};
+// Permissão da caixinha -> acesso interno das rotas. frequencia (export
+// da ata) e prover (fila/resultado) seguem só do master/legado Geral.
+const ACESSO_DA_PERMISSAO = { no_front: "front" };
+const acessosDasPermissoes = (permissoes) =>
+  permissoes.map((p) => ACESSO_DA_PERMISSAO[p] || p);
+
 const PERFIS = [
   { id: "geral", nome: "Geral", usuario: "andre", secret: "ADMIN_PASSWORD",
-    acessos: ["reembolsos", "inscricoes", "frequencia", "listas", "front", "prover"] },
+    master: true,
+    permissoes: [...PERMISSOES],
+    acessos: ["reembolsos", "inscricoes", "frequencia", "listas", "front",
+      "ministerios", "prover", "usuarios"] },
   { id: "secretaria", nome: "Secretária", usuario: "cleide", secret: "SECRETARIA_PASSWORD",
+    permissoes: ["reembolsos", "inscricoes"],
     acessos: ["reembolsos", "inscricoes"] },
   { id: "midias", nome: "Mídias", usuario: "sidao", secret: "MIDIAS_PASSWORD",
-    acessos: ["front"] },
+    permissoes: ["no_front"], acessos: ["front"] },
 ];
 const b64url = (buf) =>
   btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function hmacHex(chave, mensagem) {
   const key = await crypto.subtle.importKey("raw", enc.encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -463,11 +528,13 @@ function igualSeguro(a, b) {
 }
 
 // Usuário sem acento, sem espaços nas pontas e sem diferenciar maiúsculas
-// (" André ", "CLEIDE" e "sidão" viram andre/cleide/sidao).
+// (" André ", "CLEIDE" e "sidão" viram andre/cleide/sidao). E-mail de
+// usuário do banco: só minúsculas e espaços nas pontas.
 const normalizarUsuario = (v) => String(v ?? "").trim().toLowerCase()
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const normalizarEmail = (v) => String(v ?? "").trim().toLowerCase();
 
-// Perfil só quando o par usuário+senha confere com o secret daquele
+// Perfil legado só quando o par usuário+senha confere com o secret daquele
 // usuário. Senha certa com usuário errado (ou desconhecido) não entra.
 // Perfil sem secret configurado simplesmente não entra, sem quebrar os demais.
 function perfilDoLogin(env, usuario, senha) {
@@ -476,21 +543,112 @@ function perfilDoLogin(env, usuario, senha) {
   return igualSeguro(senha, env[perfil.secret]) ? perfil : null;
 }
 
-// Cookie: perfil.expira.assinatura, assinado com o secret do próprio
-// perfil — trocar o perfil no cookie invalida a assinatura.
-async function tokenAdmin(env, perfil) {
-  const expira = Math.floor(Date.now() / 1000) + ADMIN_MAX_AGE;
-  const assinatura = await hmacHex(env[perfil.secret], `admin:${perfil.id}:${expira}`);
-  return `${perfil.id}.${expira}.${assinatura}`;
+// ---------- usuários do banco (v25) ----------
+const PBKDF2_ITERACOES = 100_000;
+async function hashSenha(senha, saltB64) {
+  const salt = saltB64 ? deB64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const material = await crypto.subtle.importKey(
+    "raw", enc.encode(String(senha)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERACOES },
+    material, 256);
+  return { hash: b64(new Uint8Array(bits)), salt: b64(salt) };
 }
 
-async function perfilAutorizado(env, request) {
-  const porHeader = perfilDoLogin(env, request.headers.get("x-admin-user"),
+const permissoesValidas = (v) => {
+  const lista = Array.isArray(v) ? v : [];
+  return [...new Set(lista.filter((p) => PERMISSOES.includes(p)))];
+};
+const permissoesDoRegistro = (u) => {
+  try { return permissoesValidas(JSON.parse(u.permissoes || "[]")); }
+  catch { return []; }
+};
+
+// Identidade da sessão de um usuário do banco (sem hash/salt, nunca).
+const identidadeUsuario = (u) => ({
+  id: "usuario", usuarioId: u.id, nome: u.nome, usuario: u.email,
+  permissoes: permissoesDoRegistro(u),
+  acessos: acessosDasPermissoes(permissoesDoRegistro(u)),
+  master: false,
+});
+
+async function buscarUsuarioPorEmail(env, email) {
+  try {
+    return await env.DB.prepare(
+      "SELECT * FROM usuarios WHERE email=? COLLATE NOCASE").bind(email).first();
+  } catch { return null; } // migration 0005 ainda não aplicada
+}
+
+// Login de usuário do banco: e-mail + senha conferindo com o hash.
+// Desativado não entra; erro é genérico (não revela se o e-mail existe).
+async function usuarioDoLogin(env, usuario, senha) {
+  const email = normalizarEmail(usuario);
+  if (!email.includes("@") || !senha) return null;
+  const u = await buscarUsuarioPorEmail(env, email);
+  if (!u || !u.ativo) return null;
+  const { hash } = await hashSenha(senha, u.senha_salt);
+  return igualSeguro(hash, u.senha_hash) ? identidadeUsuario(u) : null;
+}
+
+async function autenticar(env, usuario, senha) {
+  return perfilDoLogin(env, usuario, senha) ||
+    await usuarioDoLogin(env, usuario, senha);
+}
+
+// Cookie v25: v2.<payload>.<expira>.<assinatura>, payload JSON em
+// base64url com a identidade. Perfil legado assina com o secret do
+// próprio perfil (como antes: sem ADMIN_PASSWORD, cleide/sidao seguem
+// entrando); usuário do banco assina com o ADMIN_PASSWORD. Para usuário
+// do banco o payload guarda só o id — permissões e ativo são relidos do
+// banco a cada requisição (desativar/trocar permissão vale na hora, sem
+// esperar a sessão expirar).
+async function tokenAdmin(env, identidade) {
+  const expira = Math.floor(Date.now() / 1000) + ADMIN_MAX_AGE;
+  const payload = b64url(enc.encode(JSON.stringify(
+    identidade.usuarioId
+      ? { tipo: "usuario", uid: identidade.usuarioId }
+      : { tipo: "perfil", perfil: identidade.id })));
+  const chave = identidade.usuarioId ? env.ADMIN_PASSWORD : env[identidade.secret];
+  const assinatura = await hmacHex(chave, `admin:v2:${payload}:${expira}`);
+  return `v2.${payload}.${expira}.${assinatura}`;
+}
+
+async function identidadeAutorizada(env, request) {
+  const porHeader = await autenticar(env, request.headers.get("x-admin-user"),
     request.headers.get("x-admin-password"));
   if (porHeader) return porHeader;
   const cookie = /(?:^|;\s*)lideranca_admin=([^;]+)/.exec(request.headers.get("Cookie") || "")?.[1];
   if (!cookie) return null;
   const partes = cookie.split(".");
+  if (partes[0] === "v2" && partes.length === 4) {
+    const [, payload, expira, assinatura] = partes;
+    if (!expira || Number(expira) < Date.now() / 1000) return null;
+    let dados;
+    try {
+      dados = JSON.parse(new TextDecoder().decode(
+        deB64(payload.replace(/-/g, "+").replace(/_/g, "/"))));
+    } catch { return null; }
+    const perfilPayload = dados.tipo === "perfil"
+      ? PERFIS.find((p) => p.id === dados.perfil) : null;
+    const chave = dados.tipo === "usuario" ? env.ADMIN_PASSWORD
+      : perfilPayload && env[perfilPayload.secret];
+    if (!chave) return null;
+    const esperada = await hmacHex(chave, `admin:v2:${payload}:${expira}`);
+    if (!igualSeguro(assinatura, esperada)) return null;
+    if (dados.tipo === "perfil") {
+      const perfil = PERFIS.find((p) => p.id === dados.perfil);
+      return perfil && env[perfil.secret] ? perfil : null;
+    }
+    if (dados.tipo === "usuario") {
+      let u = null;
+      try {
+        u = await env.DB.prepare("SELECT * FROM usuarios WHERE id=?")
+          .bind(dados.uid).first();
+      } catch { /* sem tabela: sessão de usuário não vale */ }
+      return u && u.ativo ? identidadeUsuario(u) : null;
+    }
+    return null;
+  }
   // Cookie antigo (versão 10, sem perfil): vale como Geral até expirar.
   if (partes.length === 2 && env.ADMIN_PASSWORD) {
     const [expira, assinatura] = partes;
@@ -499,6 +657,7 @@ async function perfilAutorizado(env, request) {
       return PERFIS[0];
     return null;
   }
+  // Cookie das versões 12-24: perfil.expira.assinatura (secret do perfil).
   const [id, expira, assinatura] = partes;
   const perfil = PERFIS.find((p) => p.id === id);
   if (!perfil || !env[perfil.secret] || !expira || Number(expira) < Date.now() / 1000)
@@ -507,22 +666,270 @@ async function perfilAutorizado(env, request) {
   return igualSeguro(assinatura, esperada) ? perfil : null;
 }
 
-const algumSecretConfigurado = (env) => PERFIS.some((p) => env[p.secret]);
 
-// Exige sessão válida e, se `acesso` for informado, o perfil com esse acesso.
+// Exige sessão válida e, se `acesso` for informado, permissão para a área.
+// A trava é aqui, no servidor — esconder a aba na tela é só conveniência.
 async function exigirAdmin(env, request, acesso) {
-  if (!algumSecretConfigurado(env))
+  if (!PERFIS.some((p) => env[p.secret]))
     throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
-  const perfil = await perfilAutorizado(env, request);
-  if (!perfil) throw new HttpError(401, "Usuário ou senha incorretos ou sessão expirada.");
-  if (acesso && !perfil.acessos.includes(acesso))
-    throw new HttpError(403, "Seu perfil não tem acesso a esta área.");
-  return perfil;
+  const identidade = await identidadeAutorizada(env, request);
+  if (!identidade) throw new HttpError(401, "Usuário ou senha incorretos ou sessão expirada.");
+  if (acesso && !identidade.acessos.includes(acesso))
+    throw new HttpError(403, "Seu usuário não tem acesso a esta área.");
+  return identidade;
 }
 
-const sessaoJson = (perfil) =>
-  ({ ok: true, perfil: perfil.id, nome: perfil.nome, usuario: perfil.usuario,
-     acessos: perfil.acessos });
+const sessaoJson = (identidade) =>
+  ({ ok: true, perfil: identidade.id, nome: identidade.nome,
+     usuario: identidade.usuario, master: !!identidade.master,
+     permissoes: identidade.permissoes || [], acessos: identidade.acessos });
+
+// ---------- gestão de usuários (aba Usuários, v25) ----------
+// Quem tem a permissão "usuarios" gerencia; na prática, o master. Só o
+// master concede/retira "usuarios" e ninguém edita/desativa o master
+// (ele nem está no banco). Hash/salt nunca saem da API.
+const usuarioPublico = (u) => ({
+  id: u.id, nome: u.nome, email: u.email, whatsapp: u.whatsapp,
+  whatsapp_url: u.whatsapp ? `https://wa.me/${u.whatsapp}` : "",
+  permissoes: permissoesDoRegistro(u), ativo: !!u.ativo,
+  criado_em: u.criado_em, atualizado_em: u.atualizado_em,
+});
+
+async function adminListarUsuarios(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM usuarios ORDER BY ativo DESC, nome COLLATE NOCASE").all();
+  return results.map(usuarioPublico);
+}
+
+function validarDadosUsuario(p, { senhaObrigatoria }) {
+  const nome = texto(p?.nome, 120);
+  if (nome.length < 3)
+    throw new HttpError(422, "Informe o nome completo da pessoa.");
+  const email = normalizarEmail(p?.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+    throw new HttpError(422, "Informe um e-mail válido — ele é o login da pessoa.");
+  const whatsapp = normalizarWhatsapp(p?.whatsapp);
+  if (!whatsapp)
+    throw new HttpError(422, "Informe um WhatsApp válido com DDD (ex.: (11) 99999-9999).");
+  const permissoes = permissoesValidas(p?.permissoes);
+  if (!permissoes.length)
+    throw new HttpError(422, "Marque pelo menos uma área que a pessoa pode acessar.");
+  const senha = String(p?.senha ?? "");
+  if (senhaObrigatoria && senha.length < 8)
+    throw new HttpError(422, "A senha inicial precisa ter pelo menos 8 caracteres.");
+  return { nome, email, whatsapp, permissoes, senha };
+}
+
+async function garantirEmailLivre(env, email, excetoId = null) {
+  const existe = await buscarUsuarioPorEmail(env, email);
+  if (existe && existe.id !== excetoId)
+    throw new HttpError(422, "Já existe um usuário com esse e-mail.");
+}
+
+// Só o master mexe nas permissões sensíveis "usuarios" (gestão) e
+// "ministerios" (organograma do governo, v27): conceder, retirar ou
+// editar/desativar quem as tem. Assim ninguém além do André distribui
+// acesso ao governo nem tranca Sidney/Valério fora. 403 pronto p/ tela.
+const PERMISSOES_SENSIVEIS = ["usuarios", "ministerios"];
+function protegerGestaoUsuarios(quem, permissoesAtuais, permissoesNovas) {
+  if (quem.master) return;
+  const mexe = PERMISSOES_SENSIVEIS.some((p) =>
+    permissoesAtuais.includes(p) !== permissoesNovas.includes(p));
+  const temSensivel = PERMISSOES_SENSIVEIS.some((p) =>
+    permissoesAtuais.includes(p));
+  if (mexe || temSensivel)
+    throw new HttpError(403,
+      "Só o admin master (André) concede ou retira o acesso à gestão de usuários e aos Ministérios.");
+}
+
+async function adminCriarUsuario(env, quem, p) {
+  const dados = validarDadosUsuario(p, { senhaObrigatoria: true });
+  protegerGestaoUsuarios(quem, [], dados.permissoes);
+  await garantirEmailLivre(env, dados.email);
+  const { hash, salt } = await hashSenha(dados.senha);
+  const agora = nowIso();
+  const r = await env.DB.prepare(
+    `INSERT INTO usuarios (nome, email, whatsapp, senha_hash, senha_salt,
+       permissoes, ativo, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,1,?,?)`
+  ).bind(dados.nome, dados.email, dados.whatsapp, hash, salt,
+         JSON.stringify(dados.permissoes), agora, agora).run();
+  const u = await env.DB.prepare("SELECT * FROM usuarios WHERE id=?")
+    .bind(r.meta?.last_row_id).first();
+  return { ok: true, usuario: usuarioPublico(u) };
+}
+
+async function buscarUsuario(env, id) {
+  const u = await env.DB.prepare("SELECT * FROM usuarios WHERE id=?").bind(id).first();
+  if (!u) throw new HttpError(404, "Usuário não encontrado.");
+  return u;
+}
+
+// Editar dados/permissões e ativar/desativar. Senha é rota própria.
+// Ninguém desativa a si mesmo nem retira a própria gestão sem ser master.
+async function adminEditarUsuario(env, quem, id, p) {
+  const atual = await buscarUsuario(env, id);
+  const dados = validarDadosUsuario(
+    { nome: p?.nome ?? atual.nome, email: p?.email ?? atual.email,
+      whatsapp: p?.whatsapp ?? atual.whatsapp,
+      permissoes: p?.permissoes ?? permissoesDoRegistro(atual) },
+    { senhaObrigatoria: false });
+  protegerGestaoUsuarios(quem, permissoesDoRegistro(atual), dados.permissoes);
+  const ativo = p?.ativo === undefined ? !!atual.ativo : !!p.ativo;
+  if (quem.usuarioId === id && !ativo)
+    throw new HttpError(422, "Você não pode desativar o seu próprio usuário.");
+  await garantirEmailLivre(env, dados.email, id);
+  await env.DB.prepare(
+    `UPDATE usuarios SET nome=?, email=?, whatsapp=?, permissoes=?,
+       ativo=?, atualizado_em=? WHERE id=?`
+  ).bind(dados.nome, dados.email, dados.whatsapp,
+         JSON.stringify(dados.permissoes), ativo ? 1 : 0, nowIso(), id).run();
+  return { ok: true, usuario: usuarioPublico(await buscarUsuario(env, id)) };
+}
+
+async function adminTrocarSenhaUsuario(env, quem, id, p) {
+  const atual = await buscarUsuario(env, id);
+  protegerGestaoUsuarios(quem, permissoesDoRegistro(atual),
+    permissoesDoRegistro(atual));
+  const senha = String(p?.senha ?? "");
+  if (senha.length < 8)
+    throw new HttpError(422, "A nova senha precisa ter pelo menos 8 caracteres.");
+  const { hash, salt } = await hashSenha(senha);
+  await env.DB.prepare(
+    "UPDATE usuarios SET senha_hash=?, senha_salt=?, atualizado_em=? WHERE id=?"
+  ).bind(hash, salt, nowIso(), id).run();
+  return { ok: true, id };
+}
+
+
+// ---------- ministérios: organograma do governo (v27) ----------
+// Aba só de quem tem a permissão "ministerios" (master sempre; André
+// marca a caixinha para Sidney/Valério ao criar os acessos deles — os
+// legados cleide/sidao NÃO ganham automaticamente). Hierarquia:
+// Governo -> Pastores -> Ministérios, caixinhas coloridas com ícone,
+// líder e co-líder, editáveis na tela.
+const TIPOS_CAIXA = ["governo", "pastor", "ministerio"];
+const CORES_CAIXA = ["#15803d", "#1d4ed8", "#ea580c", "#7e22ce", "#db2777",
+  "#0891b2", "#b45309", "#57534e", "#a40000", "#0f766e"];
+const caixaPublica = (c) => ({
+  id: c.id, tipo: c.tipo, nome: c.nome, detalhe: c.detalhe || "",
+  cor: c.cor, icone: c.icone, lider: c.lider || "",
+  co_lider: c.co_lider || "", ordem: c.ordem, ativo: !!c.ativo,
+  criado_em: c.criado_em, atualizado_em: c.atualizado_em,
+});
+
+async function adminListarCaixas(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM organograma_caixas
+     ORDER BY CASE tipo WHEN 'governo' THEN 0 WHEN 'pastor' THEN 1 ELSE 2 END,
+              ordem, nome COLLATE NOCASE`).all();
+  return results.map(caixaPublica);
+}
+
+function validarDadosCaixa(p, atual = {}) {
+  const tipo = texto(p?.tipo ?? atual.tipo, 20);
+  if (!TIPOS_CAIXA.includes(tipo))
+    throw new HttpError(422, "Tipo de caixinha inválido.");
+  const nome = texto(p?.nome ?? atual.nome, 80);
+  if (nome.length < 2)
+    throw new HttpError(422, "Informe o nome da caixinha.");
+  const cor = texto(p?.cor ?? atual.cor ?? CORES_CAIXA[1], 20).toLowerCase();
+  if (!CORES_CAIXA.includes(cor))
+    throw new HttpError(422, "Escolha uma cor da paleta.");
+  const icone = texto(p?.icone ?? atual.icone ?? "⛪", 8) || "⛪";
+  const ordemBruta = p?.ordem ?? atual.ordem ?? 0;
+  const ordem = Number(ordemBruta);
+  if (!Number.isInteger(ordem) || ordem < 0 || ordem > 999)
+    throw new HttpError(422, "Ordem inválida.");
+  return {
+    tipo, nome, cor, icone, ordem,
+    detalhe: texto(p?.detalhe ?? atual.detalhe, 80),
+    lider: texto(p?.lider ?? atual.lider, 120),
+    co_lider: texto(p?.co_lider ?? atual.co_lider, 120),
+    ativo: p?.ativo === undefined
+      ? (atual.ativo === undefined ? true : !!atual.ativo) : !!p.ativo,
+  };
+}
+
+async function garantirNomeCaixaLivre(env, tipo, nome, excetoId = null) {
+  const existe = await env.DB.prepare(
+    "SELECT id FROM organograma_caixas WHERE tipo=? AND nome=? COLLATE NOCASE")
+    .bind(tipo, nome).first();
+  if (existe && existe.id !== excetoId)
+    throw new HttpError(422, "Já existe uma caixinha com esse nome neste nível.");
+}
+
+async function adminCriarCaixa(env, p) {
+  const dados = validarDadosCaixa(p);
+  if (dados.tipo === "governo")
+    throw new HttpError(422,
+      "O nível Governo é fixo (presidente, vice e tesoureiro) — edite as caixinhas existentes.");
+  await garantirNomeCaixaLivre(env, dados.tipo, dados.nome);
+  if (!p?.ordem) {
+    const maior = await env.DB.prepare(
+      "SELECT COALESCE(MAX(ordem), 0) AS maior FROM organograma_caixas WHERE tipo=?")
+      .bind(dados.tipo).first();
+    dados.ordem = Number(maior?.maior || 0) + 1;
+  }
+  const agora = nowIso();
+  const r = await env.DB.prepare(
+    `INSERT INTO organograma_caixas
+       (tipo, nome, detalhe, cor, icone, lider, co_lider, ordem, ativo,
+        criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(dados.tipo, dados.nome, dados.detalhe, dados.cor, dados.icone,
+         dados.lider, dados.co_lider, dados.ordem, dados.ativo ? 1 : 0,
+         agora, agora).run();
+  const c = await env.DB.prepare("SELECT * FROM organograma_caixas WHERE id=?")
+    .bind(r.meta?.last_row_id).first();
+  return { ok: true, caixa: caixaPublica(c) };
+}
+
+async function buscarCaixa(env, id) {
+  const c = await env.DB.prepare(
+    "SELECT * FROM organograma_caixas WHERE id=?").bind(id).first();
+  if (!c) throw new HttpError(404, "Caixinha não encontrada.");
+  return c;
+}
+
+async function adminEditarCaixa(env, id, p) {
+  const atual = await buscarCaixa(env, id);
+  const dados = validarDadosCaixa({ ...p, tipo: atual.tipo }, atual);
+  await garantirNomeCaixaLivre(env, dados.tipo, dados.nome, id);
+  await env.DB.prepare(
+    `UPDATE organograma_caixas SET nome=?, detalhe=?, cor=?, icone=?,
+       lider=?, co_lider=?, ordem=?, ativo=?, atualizado_em=? WHERE id=?`
+  ).bind(dados.nome, dados.detalhe, dados.cor, dados.icone, dados.lider,
+         dados.co_lider, dados.ordem, dados.ativo ? 1 : 0, nowIso(), id).run();
+  return { ok: true, caixa: caixaPublica(await buscarCaixa(env, id)) };
+}
+
+async function adminRemoverCaixa(env, id) {
+  const atual = await buscarCaixa(env, id);
+  if (atual.tipo === "governo")
+    throw new HttpError(422,
+      "As caixinhas do Governo não podem ser removidas — edite nome/cargo se precisar.");
+  await env.DB.prepare("DELETE FROM organograma_caixas WHERE id=?").bind(id).run();
+  return { ok: true, id };
+}
+
+// Reordena um nível inteiro de uma vez (setinhas ← → na tela mandam a
+// lista de ids na nova ordem). Todos precisam ser do mesmo tipo.
+async function adminReordenarCaixas(env, p) {
+  const ids = Array.isArray(p?.ids) ? p.ids : null;
+  if (!ids || !ids.length || ids.length > 200 ||
+      ids.some((id) => !Number.isInteger(id) || id <= 0) ||
+      new Set(ids).size !== ids.length)
+    throw new HttpError(422, "Lista de ordem inválida.");
+  const caixas = [];
+  for (const id of ids) caixas.push(await buscarCaixa(env, id));
+  if (new Set(caixas.map((c) => c.tipo)).size !== 1)
+    throw new HttpError(422, "Só dá para reordenar caixinhas do mesmo nível.");
+  const agora = nowIso();
+  for (const [i, id] of ids.entries())
+    await env.DB.prepare(
+      "UPDATE organograma_caixas SET ordem=?, atualizado_em=? WHERE id=?")
+      .bind(i + 1, agora, id).run();
+  return { ok: true, caixas: await adminListarCaixas(env) };
+}
 
 // CSV no padrão do Excel brasileiro: ; como separador, BOM, decimal com vírgula
 function csv(linhas) {
@@ -908,8 +1315,24 @@ export default {
     const url = new URL(request.url);
     const caminho = url.pathname;
     const metodo = request.method;
+    const modo = modoDoEndereco(url.hostname, url.search);
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 24 });
+      if (caminho === "/health")
+        return json({ ok: true, app: "lideranca-site", versao: 27, modo });
+      // Painel admin só no endereço da liderança. No dos membros é 404
+      // elegante, SEM redirecionar: o link da liderança não é divulgado.
+      if ((caminho === "/admin.html" || caminho === "/admin") && modo !== "lideranca")
+        return new Response(
+          "<!DOCTYPE html><html lang=\"pt-BR\"><meta charset=\"utf-8\">" +
+          "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+          "<title>Família Penha</title><body style=\"font-family:sans-serif;" +
+          "text-align:center;padding:48px 20px\"><h1>Página não encontrada</h1>" +
+          "<p><a href=\"/\">Voltar ao Aplicativo Família Penha</a></p>",
+          { status: 404, headers: { "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store" } });
+      // API fora do modo deste endereço: 404, como se não existisse aqui.
+      if (caminho.startsWith("/api/") && !apiPermitidaNoModo(modo, caminho))
+        throw new HttpError(404, "Não encontrado.");
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
@@ -928,13 +1351,15 @@ export default {
         return baixarAudio(env, request, Number(m[1]));
 
       if (caminho === "/api/admin/login" && metodo === "POST") {
-        if (!algumSecretConfigurado(env))
+        if (!PERFIS.some((p) => env[p.secret]))
           throw new HttpError(503, "Painel admin não configurado (faltam os secrets das senhas).");
         const { usuario, senha } = await corpoJson(request);
-        const perfil = perfilDoLogin(env, usuario, senha);
-        if (!perfil) throw new HttpError(401, "Usuário ou senha incorretos.");
-        return json(sessaoJson(perfil), 200, {
-          "Set-Cookie": `${ADMIN_COOKIE}=${await tokenAdmin(env, perfil)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ADMIN_MAX_AGE}`,
+        const identidade = await autenticar(env, usuario, senha);
+        if (!identidade) throw new HttpError(401, "Usuário ou senha incorretos.");
+        if (identidade.usuarioId && !env.ADMIN_PASSWORD)
+          throw new HttpError(503, "Painel admin não configurado (falta o secret ADMIN_PASSWORD).");
+        return json(sessaoJson(identidade), 200, {
+          "Set-Cookie": `${ADMIN_COOKIE}=${await tokenAdmin(env, identidade)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ADMIN_MAX_AGE}`,
         });
       }
       // Sair: limpa o cookie da sessão. Idempotente — funciona mesmo sem
@@ -1041,6 +1466,52 @@ export default {
         if (caminho === "/api/admin/front/edicoes" && metodo === "POST") {
           await exigirAdmin(env, request, "front");
           return json(await adminSubirEdicao(env, request), 201);
+        }
+        // Ministérios/organograma (v27): só quem tem "ministerios"
+        // (master sempre; legado cleide/sidao não ganha automaticamente).
+        if (caminho === "/api/admin/ministerios" && metodo === "GET") {
+          await exigirAdmin(env, request, "ministerios");
+          return json(await adminListarCaixas(env));
+        }
+        if (caminho === "/api/admin/ministerios" && metodo === "POST") {
+          await exigirAdmin(env, request, "ministerios");
+          return json(await adminCriarCaixa(env, await corpoJson(request)), 201);
+        }
+        if (caminho === "/api/admin/ministerios/reordenar" && metodo === "POST") {
+          await exigirAdmin(env, request, "ministerios");
+          return json(await adminReordenarCaixas(env, await corpoJson(request)));
+        }
+        m = /^\/api\/admin\/ministerios\/(\d+)$/.exec(caminho);
+        if (m && (metodo === "PUT" || metodo === "PATCH")) {
+          await exigirAdmin(env, request, "ministerios");
+          return json(await adminEditarCaixa(env, Number(m[1]),
+            await corpoJson(request)));
+        }
+        if (m && metodo === "DELETE") {
+          await exigirAdmin(env, request, "ministerios");
+          return json(await adminRemoverCaixa(env, Number(m[1])));
+        }
+        // Gestão de usuários (v25): só quem tem a permissão "usuarios"
+        // (na prática o master). Hash/salt nunca saem da API.
+        if (caminho === "/api/admin/usuarios" && metodo === "GET") {
+          await exigirAdmin(env, request, "usuarios");
+          return json(await adminListarUsuarios(env));
+        }
+        if (caminho === "/api/admin/usuarios" && metodo === "POST") {
+          const quem = await exigirAdmin(env, request, "usuarios");
+          return json(await adminCriarUsuario(env, quem, await corpoJson(request)), 201);
+        }
+        m = /^\/api\/admin\/usuarios\/(\d+)\/senha$/.exec(caminho);
+        if (m && metodo === "POST") {
+          const quem = await exigirAdmin(env, request, "usuarios");
+          return json(await adminTrocarSenhaUsuario(env, quem, Number(m[1]),
+            await corpoJson(request)));
+        }
+        m = /^\/api\/admin\/usuarios\/(\d+)$/.exec(caminho);
+        if (m && (metodo === "PUT" || metodo === "PATCH")) {
+          const quem = await exigirAdmin(env, request, "usuarios");
+          return json(await adminEditarUsuario(env, quem, Number(m[1]),
+            await corpoJson(request)));
         }
         // Rota admin desconhecida: exige sessão antes de responder 404.
         await exigirAdmin(env, request);

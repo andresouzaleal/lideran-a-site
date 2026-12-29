@@ -7,8 +7,10 @@ export default defineConfig({
     entrypoint,
     compatibilityDate: "2026-12-01",
     assets: {
-      // A API passa pelo Worker antes dos arquivos estáticos.
-      runWorkerFirst: ["/api/*", "/health"],
+      // A API e as páginas passam pelo Worker antes dos arquivos
+      // estáticos: é o Worker que separa os dois endereços (v26) e
+      // barra o /admin.html no endereço dos membros.
+      runWorkerFirst: ["/api/*", "/health", "/admin.html", "/admin"],
     },
     env: {
       DB: bindings.d1({ name: "lideranca-db" }),
@@ -26,7 +28,13 @@ export default defineConfig({
       ADMIN_PASSWORD: bindings.secret(),
       SECRETARIA_PASSWORD: bindings.secret(),
       MIDIAS_PASSWORD: bindings.secret(),
+      // Dois endereços, um Worker só (v26): custom domains do MESMO
+      // Worker na Cloudflare — lideranca.familiapenha.com.br (líderes +
+      // painel admin; já ligado) e aplicativo.familiapenha.com.br
+      // (membros; ligar como custom domain deste Worker na publicação
+      // da v26 — a zona familiapenha.com.br já está na Cloudflare).
       PUBLIC_BASE_URL: bindings.text("https://lideranca.familiapenha.com.br"),
+      APLICATIVO_BASE_URL: bindings.text("https://aplicativo.familiapenha.com.br"),
     },
   },
 });

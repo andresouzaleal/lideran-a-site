@@ -291,6 +291,50 @@
   .evento-linha .qtd { color: var(--cinza); font-size: 13.5px; white-space: nowrap; }
   .evento-linha button { min-height: 44px; padding: 8px 16px; }
 
+
+  /* ---------- usuários (v25) ---------- */
+  #usuarios { background: var(--cartao); border: 1px solid var(--borda);
+       border-radius: 16px; box-shadow: var(--sombra); overflow: hidden; }
+  .usu-cabeca, .usu-resumo { display: grid; align-items: center; gap: 16px;
+       grid-template-columns: minmax(190px, 1.1fr) minmax(210px, 1.1fr) 170px minmax(240px, 1.3fr) 110px 34px;
+       padding: 0 18px; }
+  .usu-cabeca { min-height: 42px; background: var(--fundo); color: var(--cinza);
+       font-size: 12px; font-weight: 700; text-transform: uppercase;
+       letter-spacing: .06em; border-bottom: 1.5px solid var(--borda); }
+  .usu-resumo { min-height: 52px; padding-top: 4px; padding-bottom: 4px; cursor: pointer; }
+  .usu-resumo:hover { background: #f6f5f0; }
+  .usu-resumo .nome { font-size: 15.5px; font-weight: 600; min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .usu-resumo .email { font-size: 14.5px; color: var(--cinza); min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .usu-resumo .whats { font-size: 14.5px; white-space: nowrap; }
+  .usu-resumo .whats a { color: var(--verde); font-weight: 600; text-decoration: none; }
+  .usu-resumo .whats a:hover { text-decoration: underline; }
+  .usu-resumo.inativo .nome, .usu-resumo.inativo .email { color: #9a978c; }
+  .permissoes-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge.permissao { background: #e8eefc; color: var(--azul); font-size: 12.5px; padding: 4px 10px; }
+  .badge.ativo { background: #e2f4e8; color: #0d5c2a; }
+  .badge.inativo { background: #efeee9; color: #55534b; }
+  .usu-detalhe { padding: 4px 18px 18px; }
+  .usu-form .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 720px) { .usu-form .grade { grid-template-columns: 1fr; } }
+  .caixinhas { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .caixinha { display: inline-flex; align-items: center; gap: 9px; margin: 0;
+       border: 1.5px solid #cfccc2; border-radius: 12px; padding: 10px 16px;
+       min-height: 48px; cursor: pointer; font-size: 15px; background: #fff; }
+  .caixinha:has(input:checked) { border-color: var(--azul); background: #eef3fe; }
+  .caixinha input[type=checkbox] { appearance: none; -webkit-appearance: none;
+       width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none;
+       background: #fff; border: 1.5px solid #c4c1b6; border-radius: 5px; cursor: pointer; }
+  .caixinha input[type=checkbox]:checked { background-color: var(--azul);
+       border-color: var(--azul); background-repeat: no-repeat;
+       background-position: center; background-size: 12px;
+       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  .usu-form .botoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .usu-form .dica { color: var(--cinza); font-size: 13.5px; margin: 6px 0 0; }
+  .erro-usuario { background: #fdecec; border: 1.5px solid var(--vermelho); color: #7a0000;
+       border-radius: 12px; padding: 12px 15px; margin-top: 14px; font-weight: 600; }
+
   /* ---------- edição inline ---------- */
   .form-editar { margin-top: 18px; border-top: 1.5px solid var(--borda); padding-top: 6px; }
   .form-editar .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
@@ -313,6 +357,68 @@
        background: var(--fundo); }
   #edicoes li::before { content: ""; width: 10px; height: 10px; border-radius: 50%;
        background: var(--verde); flex: none; }
+
+
+  /* ---------- ministérios: organograma (v27) ---------- */
+  .org-nivel { margin-top: 8px; }
+  .org-nivel > h3 { text-align: center; font-size: 15px; letter-spacing: .14em;
+       text-transform: uppercase; color: var(--cinza); margin: 26px 0 14px; }
+  .org-nivel:first-of-type > h3 { margin-top: 4px; }
+  .org-ligacao { width: 2px; height: 34px; margin: 2px auto 0;
+       background: repeating-linear-gradient(#c9c6ba 0 5px, transparent 5px 10px); }
+  .org-grade { display: grid; gap: 16px; }
+  .org-grade.governo { grid-template-columns: repeat(3, minmax(220px, 1fr));
+       max-width: 980px; margin: 0 auto; }
+  .org-grade.pastores { grid-template-columns: repeat(auto-fit, minmax(240px, 320px));
+       justify-content: center; }
+  .org-grade.ministerios { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); }
+  @media (max-width: 900px) { .org-grade.governo { grid-template-columns: 1fr; } }
+  .caixa-org { --cor: var(--azul); position: relative; text-align: left;
+       background: color-mix(in srgb, var(--cor) 7%, #fff);
+       border: 1.5px solid color-mix(in srgb, var(--cor) 45%, #fff);
+       border-top: 6px solid var(--cor); border-radius: 18px;
+       padding: 18px 18px 14px; box-shadow: var(--sombra); cursor: pointer;
+       transition: transform .1s ease, box-shadow .12s ease; }
+  .caixa-org:hover { transform: translateY(-2px);
+       box-shadow: 0 4px 10px rgba(20,20,20,.07), 0 18px 38px rgba(20,20,20,.12); }
+  .caixa-org.editando { outline: 3px solid var(--cor); outline-offset: 2px; }
+  .caixa-org.inativa { opacity: .55; filter: grayscale(.5); }
+  .caixa-org .icone { width: 52px; height: 52px; border-radius: 16px;
+       display: flex; align-items: center; justify-content: center;
+       font-size: 27px; background: color-mix(in srgb, var(--cor) 16%, #fff);
+       border: 1.5px solid color-mix(in srgb, var(--cor) 35%, #fff); }
+  .caixa-org h4 { margin: 12px 0 2px; font-size: 18px; letter-spacing: -.01em; }
+  .caixa-org .detalhe { margin: 0; color: var(--cor); font-weight: 700;
+       font-size: 13.5px; text-transform: uppercase; letter-spacing: .05em; }
+  .caixa-org .pessoas { margin-top: 12px; display: grid; gap: 5px;
+       font-size: 14.5px; }
+  .caixa-org .pessoas .cargo { color: var(--cinza); font-weight: 700;
+       font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+       margin-right: 6px; }
+  .caixa-org .a-definir { color: #9a978c; font-style: italic; }
+  .caixa-org .org-acoes { display: flex; gap: 6px; margin-top: 14px;
+       border-top: 1px dashed color-mix(in srgb, var(--cor) 35%, #fff);
+       padding-top: 10px; }
+  .caixa-org .org-acoes button { min-height: 36px; min-width: 42px;
+       padding: 5px 12px; font-size: 14px; border-radius: 9px; }
+  .caixa-org .org-acoes .editar-dica { margin-left: auto; color: var(--cinza);
+       font-size: 13px; align-self: center; }
+  .org-vazio { text-align: center; color: var(--cinza); border: 1.5px dashed #cfccc2;
+       border-radius: 16px; padding: 22px; max-width: 640px; margin: 0 auto; }
+  .org-editor { margin-bottom: 20px; }
+  .org-editor .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 720px) { .org-editor .grade { grid-template-columns: 1fr; } }
+  .paleta { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 8px; }
+  .paleta label { margin: 0; cursor: pointer; }
+  .paleta input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+  .paleta .amostra { display: block; width: 40px; height: 40px; border-radius: 12px;
+       border: 2px solid #fff; box-shadow: 0 0 0 1.5px #cfccc2; }
+  .paleta label:has(input:checked) .amostra { box-shadow: 0 0 0 3px var(--tinta); }
+  .paleta label:has(input:focus-visible) .amostra { outline: 3px solid var(--azul);
+       outline-offset: 2px; }
+  .org-editor .botoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .org-editor .remover { background: #fff; color: var(--vermelho);
+       border-color: var(--vermelho); margin-left: auto; }
 
   footer { max-width: 1440px; margin: 0 auto; padding: 0 36px 34px;
        color: var(--cinza); font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
@@ -342,7 +448,7 @@
       <div class="divisor" aria-hidden="true"></div>
       <div>
         <h1>Painel da Liderança</h1>
-        <p>Reembolsos · Inscrições · Listas · NO FRONT</p>
+        <p>Reembolsos · Inscrições · Listas · NO FRONT · Ministérios · Usuários</p>
       </div>
     </div>
     <nav class="abas" id="abas" hidden role="tablist" aria-label="Seções do painel">
@@ -354,6 +460,10 @@
               aria-selected="false" hidden>Listas</button>
       <button type="button" role="tab" id="aba-front" aria-controls="secao-front"
               aria-selected="false" hidden>NO FRONT</button>
+      <button type="button" role="tab" id="aba-ministerios" aria-controls="secao-ministerios"
+              aria-selected="false" hidden>Ministérios</button>
+      <button type="button" role="tab" id="aba-usuarios" aria-controls="secao-usuarios"
+              aria-selected="false" hidden>Usuários</button>
     </nav>
     <div id="sessao" hidden>
       <p id="perfil"></p>
@@ -366,9 +476,9 @@
   <div class="login-caixa" id="login-caixa">
     <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArwAAAElCAYAAAAGOzFVAAAQl0lEQVR42u3d2270tg4GUNLI+7+yetsDWjTJ2OZhLWDf7v6RKOqzRuPJAAA6Ojf//6chZgrFDAD7wqwcgcCLRqv2AARbPR4FieaqPgGEWz0dxYfmqm4BPRi9HMWGxqqWAX0YfRzFhcaqtgG9WA8HBaWpotYB/VgPBwWkoaLuAT1Z/0bhoKFaAwB6sv6NYkFTtR4APRn9GwWChmptAHoyejcKQ0PFGgH0ZfRuFISGivUC6Mvo3SgCDRXrBtCT0bsx+Roq1g/oy+jdmHQ01I/VzDEmgL6M3o3J1lDVgLEE9JPqPebIQphkzdRcG2/rCvSKrf3DuGOCNVPzah4APWFdjzAnmFiL1zyaH8CnP+bKXGFCLVLzNquxmjfYFaCseZ/UYSItRnO1ci7NI8wOSnnz35rmVN/GJE5bfObH3AJ7ry2dpf3E9TRM3oKFZk4EX8DVsk/83Wne9WxMnKBLlfk39yDwPPX3p1rQtwVeDdX4I/iC9bjxBx9SXejZAq9matzVh9oAV470IzWibwu8mqnxVitqBQRdV/CMCQLvxoVhEagbtQOuFDnlVEOYHEEXdaSOsK7sg77YJfhiUroUv0JXU+oKBF0BuMbYqy8seOOJ+gJh15ivyCK+iyHwWtjGEa8OAl8GNQ9Cr5oTeC1ihYyHLPAFUHPjmoMaFHgXLViFiwcuEHTNRe+5Uo8Cr0WsYFGPIFwMvTMrj6hLBaaZKlLUJnijiYDr55v17EkuzVRx8khzSxsswq7QhMCtTpzwViwcQRf1Cr7EKcjsyiO+fBxOeIUHqHvaa7NF2EXY7fPv0bOd8L5aKJonHthA2BVg5BBv3FFowi4IvSAgCLy+FG+8FKSwC+oadbyppo/8oLaNqYIVCkB9o359/C1XqHH9WmE+XGgKC6EXvBpS6JU51LviE3ZB6AWbvxAsk6h7xSXsgtpHjapXgXhTLah/BWTDh6JrQP1jszfOcot1oHCEXRB6wSZvLuQWr5hUODZ4sCZQizZ2YVhusTYUjo0drA3UoXoUil3FtEbed9nQYW2jdzcQYXf3XOoBatnEDGimig6hw1pB2DVfcov1QqmBE3ZB6MXmjU9nvKvXuhk7aMIuCL3YtHHNYFrdWD8KR9gF6webtfFkfN1YR4rHZg3WEd6HbrwYXzfWksBr0kHoxQYt0DK+B1lTS4tK2AWhFx/BCrNyiLVlDG/3pbHAqI3D2kLYtecItvvWrPEtWIBOocCnJziB+sS/zUOeXGGNGffxgdfkgnXG3rCLYGutmZOyg2MTBusNG7DAKycg9MbUO7w2XwBBCXOFKzlji1zYhXDKi1/tc8Ir5OJXM2PRWxqAXicIvgVss8W8C1Xe2iDwOmECH5uBXi0wqyM9emNjEnbB1QZ8lOokGg9hrjYIvCYMhF5srgIvwrLQGw2vNGhO4GMzAA+GwufoJxenuzC3gVubaqBSPXiQY1LucsrbKPDaUMHVBpxa+fIV/Gy9CL1R/0qDsAuuNiDgTT/4MY7o08tPeAVecLUBVxkQnPndmrFeo+4Jrw2UN2tI7YBXPQlAOOXl9obll1t4q4bUjodUnBY5nWVi7nLnPmqd8Fr4CLtOELBpC5rA6KbldJc3akjdOOVFQARfktSv44kTXmEXYbd/Az4FPm4DEHYx+Ai76hY8kMDCzOWU9xcu9YeHNAAov3fZ/wweseP0Sb2C013YnKuc8vpjARB4YXxW8vPw/lgAhF0YnX+c8sb7v7QGACDAen+6AgEgnO6CfOKUV0EBIPCC3OIu72dfOO9XSXzL8sl/1yny//n0Yj8Da9IGJPCC8OyUN9zh7VlEaYO0GWO9WMtgrXzzXu1T/dBdXoFX2AAAXgnP5+Wfe2dR4PXEA8+uF41Z7wPqhWc93AmvybdJAgDfzAIp8ApvwjnWC+YS2NZrymeQy7zZQMB6AWBy/xd4EVIAgNEu4c3fjprBXAKEL6358pphAOslvIhf8AYEXiccxgxY/atTqY8BAq9TK/9ONjzsqEOBb8rPwwrTIPDu+O1lADwQAE54OzY0vz/t7zf31guuIgAC74oG/52G61oDYb2owwUProIoIPACMO6TGSEXEHgHfjwbg0/WfKSNYGP8AQi/tNZps/LRMF3vdgp3fx0L4wEg8L6yoaZgjgc2b2UBYPb+4A6vE1chB+vFAyjA6Dxwmax1/3abLx52APjOXpDbv7R2XtxkBTd4fq36AiNAn0MK/dqVhl9t4B0+pv3EvzEtGFxr8IkK4BM2gdcm0v0VZQCAQCvwKq4xp1bCcjhltF4A7Mfb+rcrDU5OPX1ivQBwV0BPgdcp5d1hw6kagikAVfeh9FqyHqeVwgTWi/UCQPF9wU8L9/gI/zz8/+FUGDVinADGhN7LoIAmAgCTXU5YWoaKFHoQwgGwN8S4L60dG6zrDAil3moBQDjhFRCgeE0ed3kBiEavJdPEnRoB3++X1i6A9/CGE6E6p1DGPpzuUubE93zwv61OAIGXFj+955QX68WDzE+DdnoQAwReAKh9j/l48AemBF6NzJdqsF7YceJ/1DzghNfHtK41YL0w9QFLHwPWBl4NkAl1ltYL+itAeA+vTSRcZ8B64e5xOn/6H0A44cU7eQEBH0DgtTE4pcV6MbYA1M4wXwbulo3Ol3GwXvqsF4EWINzh9ZQAhNNbALrmtssmBKtD2ycbTTZb8/oMwJJDSm9pmLWBA9YnQId8ldu/tGYjAusFAKez4YS3x+ALI1gv1guA09nwWjLvuAXrBYBnDjKO9/CGEx6EonCdwbgB+BTOYAIIvAArr4+lE14AAOEVgRcAQHBF4AUAEGAReAEA4uf3UgVlgRcAQFAWpAVeAADuC9LCs8ALACA80/Op4TT/u0+juT4vjt8d/+1pf89btZc2DwCm7BO//cWrHLYZ5fDNND/4b02Bt9yXJo47aAIvgAAdrjR8YyN0Zwb8tDUAfQ4j/jW7Xcb3PwfepuiUzHwAQK/sdgReQQLUPgCr9jCB12mvQES4KwbA5Jwi8Ap4xsQcbJ1foRdgyR4p8AKx/KRX8AUIPzzBP58UbJDGhF2nvT7JABB4BTyMyeArJeb2s3+/8Azw8F4p8ALUD89CMsAvXE5unNIYE2GLVfeV//w/gHClYeZGfgQRH397wDCvrPg5dYC1d3hTo0bIUfsIzYDAa+N36uU0EBBWAYFX6EXobRUy0pyqGQCB1wYIHvQQTgEEXps/HoiEIcwVQLR6LRnY8DGfxgpgqnTCO3tzdLoqmKgFNQUQTnhthtj8t45lmk/1DuBKgw0KYwwACLyEl8xjzvBgB1B2D7w0eBuUsTZ+5hKAcMIrQDg583ebSwDoucd9Cbl4N69ACwDhhycEWfxYh/r28KIHAfQ88LmcBDk581or82gIABi0p+VdJ7xOenBKLMgCQMl9zi+tCRJvhVZBd8ZYedgFoHw2EnhxUisoA8Dog74vwaXMpDsl6z+v1g4A9qbhJ7wbPtoUSmee8qZTWmsfQCYQeBU1/yfc+IQAAHu6QxOB18IAjQqgcG+17w8cD4FXwbvagGsNAD87bND3Ggfe3wSW7puewhV6Qd0Dd30SJ2c44RVuofl1Bqe8AHWuUxxZaWbgTQGn1Pg47QIABwclXIbAU6WHEFDzgE/4NgbeNFGg2Vn/Qi/QspfqxeEOL642CFqapboHWPTw7koDFg3m7L4xTGMJEKVPeDe/ngzClQBfunjxAcLpMPDTXqp/uNKAj3gFKsbNp3UF2FPivSsNmjBCmfkCgKh+wutUDsJ1BtcaPOA43AD7iCsN4GqDk1i2rilBGewp6wOvUx6EXnNFOJX3vndwuls98NrwQKPywMuUEyj7GWgatzSIJ16pkcLLj8fo7bE+H/5vd/p7/v7fP4U/ejo+Flvz0GTeBGX2vrElBV4DCCDwIigz+fWEaTCfP+UFQOhFcBZ4rf3o8pYGd/kAoP4nsnjQXR94fXkNAJz8gt939zEZgNMehFpanein15IBAAItLHuXoVNeAKe8CLXMua/thBcAEGoZ+7O+aWCd8gJsD176tWDLvO9UrVvjTngB796euXkKZYItTm/16gK/R25DhLkbvfXtlFeoRZaytsMJLyDs0uWUd8KPBwm26GeLe/XXi83Ur68BINgi8KlvJ7yAZopTXnBq6SpD58CrgYLNBkBPoXwhue8H4fTAenYy5FMK9AhrOAaf8LrLC9jIwJqH8cXqZAjCmxlwQuR0V3DF2o3Bd3i95Bw0U3bVjJAkxKI/+9KaBgo2Vvz6GtYbamfiH+9jUQhfVMPHo07DhBnK1bPAa/MEzdR6Ne8DasAJtnVqnaqBxwbAJgoCL055hV5hGGs03OEFhF18gY3KvcC8emjzZGczhfXN1BpVBxXrQVhwOmxdmqNHB0LoBae72FyFXtkCa1LgNVkg7GJzFY7lDqzHzoVncwVXGbDJGjvUjHU4vsiEXhB22RXa1InwrH6sQYHX5IGrDNhwEZLVjrX3lKtR4Xr6BWsHAQOwlqPqe3j9hju4yoD387IjPB29xmHE5icBGy8Iu/h4lT6BydxZa+FKg6sN4OSAcAiiFkHYFXiFXhCAMOd6NlgLqwKvogFXGVCXYA04mBgfeFMDBWGX2Hiyr2ejNwu7q054hV4QJhB6AWF3/JUGEwU1Q4S1idALvqQm8DrZAmEX9G1Q5wKvqw0g7BJOefVt9GenuwKv0AvqHaEX9Gdhd8WVBqEX3q1zTRShF4RdgVfoBWEXoVfohf+sYWFX4BV6QdhF6NW30ZsReBUgCLuoc1CzevX4wJuNPmIAYZdwyiv0ojcLuwJvlQnWQNFQNVCEXhB2BV6hF4RdEHpB2BV4hV4QduHJ0KtvI+wy/ktrQi9ebQO7Q6++zZbeLOwuf0uD0IuTA00UoVffZvLbQ/RpgffW0KuBIuxCr9CrbyPsMvo9vOnUAA1VE2V96NW3mXS9TJ8WeIVeNFRNFH1a32bsD6Do0wb61WJUgDjVhV6BNI2vMVWzxMCfFvZ77miqGigOVfRthF1WDLiTXtSrekWQ2LgWnPCqT5YNukWPsAt69fQ1ceQGYRcDL1DggQysh67r48gV6hATIFygHtUj1sWEtXLkDWEXgddLolGDahBrZNKa8WW63XOhTwu8AgfqTt1hvXjLD2PnRK8WeL04GvWm1mBMIBFyzYteLfAKvqgv9QXjwomQa270aYHX63CUlppSU9AuRKag2zqvHJkKk+ObmQi6YH39fN0JunVzi/cTY4IEX9QNWG+/XIPCbs3sIuhioryeBEEXrD3QqzFZXlWChyKwFkGfNmmaqfFXC+oBhF7Qp02cZmouzL+5B8EXeQkTqJmaE3NtrkHoRVbCJGqo5mfLRmluQfBFRsJkaqbmyjwCgi/6NCZ1czM1d+YMEHrRpzGxaxqqeay92Zkf0AuQhzDBGqp5HbmpWV+gR6BPY6I1U3NtrAH9A30aE66Z7qmDYxwB/QV9GhOvmXapG+MB6NXo0ygADRXrB9Cn0adRCBoq1g2gT6NPoyA0VKwVQK/Wp0FxaKZYI4BerU+jSNBQsS4AvVqfRsGgoVoPgF6NPo3CQUO1BgB9Gn0aRYSmqu4BvRp9GgWFhqrOAb1anwYFpqmitgG9Wo8GBaepqmMA/VqfRgGiqapbAL1aj0ZRormqT4DV/Vp/RuBFk1V7AG37tf7MOH8AxzNJc+enNuAAAAAASUVORK5CYII=" alt="Família Penha">
     <h2>Bem-vindo ao painel</h2>
-    <p class="sub">Entre com seu usuário e senha.</p>
+    <p class="sub">Entre com seu usuário (ou e-mail) e senha.</p>
     <form id="login">
-      <label for="usuario">Usuário</label>
+      <label for="usuario">Usuário ou e-mail</label>
       <input type="text" id="usuario" autocomplete="username" autocapitalize="none"
              autocorrect="off" spellcheck="false" required>
       <label for="senha">Senha</label>
@@ -508,10 +618,95 @@
         </div>
       </div>
     </section>
+
+
+    <section id="secao-ministerios" role="tabpanel" aria-labelledby="aba-ministerios" hidden>
+      <div class="secao-cabeca">
+        <h2>Ministérios</h2>
+        <span class="contagem" id="contagem-ministerios"></span>
+        <div class="secao-acoes">
+          <button type="button" class="claro" id="novo-pastor">+ Pastor</button>
+          <button type="button" id="novo-ministerio">+ Ministério</button>
+        </div>
+      </div>
+      <p class="sub" style="color:var(--cinza);margin:-6px 0 16px">
+        Organograma da igreja — área do governo. Clique numa caixinha para
+        editar nome, cor, ícone, líder e co-líder; as setinhas mudam a ordem.
+      </p>
+      <div class="painel org-editor" id="form-caixa" hidden>
+        <h3 id="org-editor-titulo">Editar caixinha</h3>
+        <div class="grade">
+          <div><label for="org-nome">Nome</label>
+            <input type="text" id="org-nome" maxlength="80" autocomplete="off"></div>
+          <div><label for="org-detalhe">Cargo / detalhe (opcional)</label>
+            <input type="text" id="org-detalhe" maxlength="80" autocomplete="off"
+                   placeholder="Ex.: Presidente"></div>
+          <div><label for="org-lider">Líder</label>
+            <input type="text" id="org-lider" maxlength="120" autocomplete="off"
+                   placeholder="Nome do líder"></div>
+          <div><label for="org-co-lider">Co-líder</label>
+            <input type="text" id="org-co-lider" maxlength="120" autocomplete="off"
+                   placeholder="Nome do co-líder"></div>
+          <div><label for="org-icone">Ícone</label>
+            <select id="org-icone"></select></div>
+          <div><label>Mostrar no organograma</label>
+            <label class="caixinha" style="margin-top:8px">
+              <input type="checkbox" id="org-ativo" checked> Caixinha ativa</label></div>
+        </div>
+        <label>Cor da caixinha</label>
+        <div class="paleta" id="org-paleta"></div>
+        <div class="erro-usuario" id="org-erro" hidden role="alert"></div>
+        <div class="botoes">
+          <button type="button" id="org-salvar">Salvar caixinha</button>
+          <button type="button" class="claro" id="org-cancelar">Cancelar</button>
+          <button type="button" class="remover" id="org-remover" hidden>Remover caixinha</button>
+        </div>
+      </div>
+      <div id="organograma"></div>
+    </section>
+
+    <section id="secao-usuarios" role="tabpanel" aria-labelledby="aba-usuarios" hidden>
+      <div class="secao-cabeca">
+        <h2>Usuários do painel</h2>
+        <span class="contagem" id="contagem-usuarios"></span>
+        <div class="secao-acoes">
+          <button type="button" id="novo-usuario">+ Novo usuário</button>
+        </div>
+      </div>
+      <p class="sub" style="color:var(--cinza);margin:-6px 0 16px">
+        Cada pessoa entra com o <b>e-mail</b> e a senha que você criar aqui, e só vê
+        as áreas marcadas nas caixinhas. Desativar tira o acesso na hora, sem apagar o cadastro.
+      </p>
+      <div class="painel usu-form" id="form-novo-usuario" hidden style="margin-bottom:18px">
+        <h3>Novo usuário</h3>
+        <div class="grade">
+          <div><label for="nu-nome">Nome completo</label>
+            <input type="text" id="nu-nome" maxlength="120" autocomplete="off"></div>
+          <div><label for="nu-email">E-mail (é o login)</label>
+            <input type="email" id="nu-email" maxlength="160" autocomplete="off"
+                   autocapitalize="none" spellcheck="false"></div>
+          <div><label for="nu-whatsapp">WhatsApp</label>
+            <input type="tel" id="nu-whatsapp" maxlength="20" autocomplete="off"
+                   placeholder="(11) 99999-9999"></div>
+          <div><label for="nu-senha">Senha inicial</label>
+            <input type="text" id="nu-senha" maxlength="80" autocomplete="off">
+            <p class="dica">Mínimo 8 caracteres. Você passa essa senha para a pessoa;
+              ela não aparece de novo depois de salvar.</p></div>
+        </div>
+        <label>O que essa pessoa pode acessar?</label>
+        <div class="caixinhas" id="nu-permissoes"></div>
+        <div class="erro-usuario" id="nu-erro" hidden role="alert"></div>
+        <div class="botoes">
+          <button type="button" id="nu-salvar">Criar usuário</button>
+          <button type="button" class="claro" id="nu-cancelar">Cancelar</button>
+        </div>
+      </div>
+      <div id="usuarios"></div>
+    </section>
   </div>
 </main>
 <footer>
-  <span>Família Penha · Painel da Liderança · versão 24</span>
+  <span>Família Penha · Painel da Liderança · versão 27</span>
   <span class="faixa" aria-hidden="true"></span>
 </footer>
 <div id="aviso" role="alert"></div>
@@ -566,7 +761,7 @@
   // acesso é no servidor; aqui a tela só oferece as abas do perfil e abre
   // na primeira delas (Secretária: Reembolsos; Mídias: NO FRONT).
   // Inscrições (v24): Geral e Secretária; gerenciar eventos é do Geral.
-  const ABAS = ['reembolsos', 'inscricoes', 'listas', 'front'];
+  const ABAS = ['reembolsos', 'inscricoes', 'listas', 'front', 'ministerios', 'usuarios'];
   let acessosAtual = [];
   let abaAtual = null;
   function mostrarAba(nome) {
@@ -589,7 +784,7 @@
     $('login-caixa').hidden = true;
     $('painel').hidden = false;
     $('sessao').hidden = false;
-    $('perfil').textContent = sessao.nome;
+    $('perfil').textContent = sessao.master ? sessao.nome + ' · master' : sessao.nome;
     $('abas').hidden = false;
     for (const aba of ABAS) $(`aba-${aba}`).hidden = !pode(aba);
     $('exportFrequencia').hidden = !pode('frequencia');
@@ -603,6 +798,8 @@
     if (pode('front')) await carregarEdicoes();
     if (pode('inscricoes')) await carregarInscricoes();
     if (pode('reembolsos')) await carregarReembolsos();
+    if (pode('ministerios')) await carregarMinisterios();
+    if (pode('usuarios')) await carregarUsuarios();
   }
 
   const dataHora = iso => iso
@@ -1610,6 +1807,479 @@
     } catch (err) { aviso(err.message); }
   };
 
+
+  // ---------- usuários do painel (v25) ----------
+  // Só quem tem a permissão "usuarios" (na prática o master) vê a aba;
+  // a trava de verdade é no servidor. Senha nunca volta da API: trocar
+  // senha é campo novo, vazio, no detalhe expandido.
+  const PERMISSOES_UI = [
+    ['reembolsos', 'Reembolsos'], ['inscricoes', 'Inscrições'],
+    ['listas', 'Listas'], ['no_front', 'NO FRONT'],
+    ['ministerios', 'Ministérios (governo)'],
+    ['usuarios', 'Usuários (gestão)'],
+  ];
+  let todosUsuarios = [];
+  const usuariosExpandidos = new Set();
+
+  const mascaraWhatsapp = v => {
+    const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+    if (d.length <= 2) return d ? `(${d}` : '';
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  };
+
+  function caixinhasPermissoes(marcadas, prefixo) {
+    const caixa = document.createElement('div');
+    caixa.className = 'caixinhas';
+    for (const [valor, rotulo] of PERMISSOES_UI) {
+      const label = document.createElement('label');
+      label.className = 'caixinha';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = valor;
+      input.checked = marcadas.includes(valor);
+      input.id = `${prefixo}-${valor}`;
+      label.append(input, document.createTextNode(rotulo));
+      caixa.append(label);
+    }
+    return caixa;
+  }
+  const permissoesMarcadas = caixa =>
+    [...caixa.querySelectorAll('input[type=checkbox]:checked')].map(i => i.value);
+
+  function formularioUsuario(u) {
+    // Edição inline no detalhe: dados, caixinhas, ativar/desativar e
+    // troca de senha (campo separado, sempre vazio).
+    const form = document.createElement('div');
+    form.className = 'usu-form';
+    const erro = document.createElement('div');
+    erro.className = 'erro-usuario';
+    erro.hidden = true;
+    erro.setAttribute('role', 'alert');
+    const mostrarErro = msg => { erro.textContent = msg; erro.hidden = false; };
+
+    const grade = document.createElement('div');
+    grade.className = 'grade';
+    const campo = (rotulo, valor, tipo = 'text') => {
+      const div = document.createElement('div');
+      const label = document.createElement('label');
+      label.textContent = rotulo;
+      const input = document.createElement('input');
+      input.type = tipo;
+      input.value = valor || '';
+      input.autocomplete = 'off';
+      div.append(label, input);
+      grade.append(div);
+      return input;
+    };
+    const nome = campo('Nome completo', u.nome);
+    const email = campo('E-mail (é o login)', u.email, 'email');
+    const whatsapp = campo('WhatsApp', whatsappBr(u.whatsapp), 'tel');
+    whatsapp.oninput = () => { whatsapp.value = mascaraWhatsapp(whatsapp.value); };
+    const senhaNova = campo('Nova senha (deixe vazio para não trocar)', '', 'text');
+    const rotuloPerm = document.createElement('label');
+    rotuloPerm.textContent = 'O que essa pessoa pode acessar?';
+    const caixinhas = caixinhasPermissoes(u.permissoes, `usu-${u.id}`);
+    const botoes = document.createElement('div');
+    botoes.className = 'botoes';
+    const salvar = document.createElement('button');
+    salvar.type = 'button';
+    salvar.textContent = 'Salvar alterações';
+    salvar.onclick = async () => {
+      erro.hidden = true;
+      salvar.disabled = true;
+      try {
+        await api(`/api/admin/usuarios/${u.id}`, { method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nome: nome.value, email: email.value,
+            whatsapp: whatsapp.value, permissoes: permissoesMarcadas(caixinhas) }) });
+        if (senhaNova.value) {
+          await api(`/api/admin/usuarios/${u.id}/senha`, { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ senha: senhaNova.value }) });
+          aviso('Usuário salvo e senha trocada. Passe a nova senha para a pessoa.', true);
+        } else {
+          aviso('Usuário salvo.', true);
+        }
+        await carregarUsuarios();
+      } catch (err) { mostrarErro(err.message); salvar.disabled = false; }
+    };
+    const alternar = document.createElement('button');
+    alternar.type = 'button';
+    alternar.className = 'claro';
+    alternar.textContent = u.ativo ? 'Desativar acesso' : 'Reativar acesso';
+    alternar.onclick = async () => {
+      erro.hidden = true;
+      try {
+        await api(`/api/admin/usuarios/${u.id}`, { method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ativo: !u.ativo }) });
+        aviso(u.ativo
+          ? 'Acesso desativado — a pessoa não entra mais, o cadastro fica guardado.'
+          : 'Acesso reativado.', true);
+        await carregarUsuarios();
+      } catch (err) { mostrarErro(err.message); }
+    };
+    botoes.append(salvar, alternar);
+    form.append(grade, rotuloPerm, caixinhas, erro, botoes);
+    return form;
+  }
+
+  function linhaUsuario(u) {
+    const artigo = document.createElement('article');
+    artigo.className = u.ativo ? '' : 'st-erro';
+    const resumo = document.createElement('div');
+    resumo.className = 'usu-resumo' + (u.ativo ? '' : ' inativo');
+    const nome = document.createElement('span');
+    nome.className = 'nome';
+    nome.textContent = u.nome;
+    const email = document.createElement('span');
+    email.className = 'email';
+    email.textContent = u.email;
+    const whats = document.createElement('span');
+    whats.className = 'whats';
+    if (u.whatsapp_url) {
+      const a = document.createElement('a');
+      a.href = u.whatsapp_url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = whatsappBr(u.whatsapp);
+      a.onclick = e => e.stopPropagation();
+      whats.append(a);
+    } else whats.textContent = '—';
+    const badges = document.createElement('span');
+    badges.className = 'permissoes-badges';
+    for (const [valor, rotulo] of PERMISSOES_UI) {
+      if (!u.permissoes.includes(valor)) continue;
+      const b = document.createElement('span');
+      b.className = 'badge permissao';
+      b.textContent = rotulo.replace(' (gestão)', '').replace(' (governo)', '');
+      badges.append(b);
+    }
+    const estado = document.createElement('span');
+    estado.className = 'badge ' + (u.ativo ? 'ativo' : 'inativo');
+    estado.textContent = u.ativo ? 'Ativo' : 'Desativado';
+    const seta = document.createElement('button');
+    seta.type = 'button';
+    seta.className = 'seta';
+    seta.textContent = '▾';
+    seta.setAttribute('aria-label', 'Editar ' + u.nome);
+    resumo.append(nome, email, whats, badges, estado, seta);
+
+    const detalhe = document.createElement('div');
+    detalhe.className = 'usu-detalhe';
+    detalhe.hidden = !usuariosExpandidos.has(u.id);
+    artigo.classList.toggle('aberta', !detalhe.hidden);
+    if (!detalhe.hidden) detalhe.append(formularioUsuario(u));
+    resumo.onclick = () => {
+      const abrir = detalhe.hidden;
+      detalhe.hidden = !abrir;
+      artigo.classList.toggle('aberta', abrir);
+      if (abrir) {
+        usuariosExpandidos.add(u.id);
+        if (!detalhe.children.length) detalhe.append(formularioUsuario(u));
+      } else usuariosExpandidos.delete(u.id);
+    };
+    artigo.append(resumo, detalhe);
+    return artigo;
+  }
+
+  async function carregarUsuarios() {
+    todosUsuarios = await api('/api/admin/usuarios');
+    const ativos = todosUsuarios.filter(u => u.ativo).length;
+    $('contagem-usuarios').textContent = todosUsuarios.length
+      ? `${ativos} ativo(s) de ${todosUsuarios.length} cadastrado(s)` : '';
+    const caixa = $('usuarios');
+    if (!todosUsuarios.length) {
+      const vazio = document.createElement('p');
+      vazio.className = 'vazio';
+      vazio.textContent = 'Nenhum usuário criado ainda. Clique em “+ Novo usuário” ' +
+        'para criar o primeiro acesso e passar a senha para a pessoa.';
+      caixa.replaceChildren(vazio);
+      return;
+    }
+    const cabeca = document.createElement('div');
+    cabeca.className = 'usu-cabeca';
+    for (const t of ['Nome', 'E-mail (login)', 'WhatsApp', 'Pode acessar', 'Estado', '']) {
+      const s = document.createElement('span');
+      s.textContent = t;
+      cabeca.append(s);
+    }
+    caixa.replaceChildren(cabeca, ...todosUsuarios.map(linhaUsuario));
+  }
+
+  $('novo-usuario').onclick = () => {
+    const form = $('form-novo-usuario');
+    form.hidden = !form.hidden;
+    if (!form.hidden) {
+      $('nu-permissoes').replaceChildren(
+        ...caixinhasPermissoes(['reembolsos'], 'nu').children);
+      $('nu-erro').hidden = true;
+      $('nu-nome').focus();
+    }
+  };
+  $('nu-cancelar').onclick = () => { $('form-novo-usuario').hidden = true; };
+  $('nu-whatsapp').oninput = () => {
+    $('nu-whatsapp').value = mascaraWhatsapp($('nu-whatsapp').value);
+  };
+  $('nu-salvar').onclick = async () => {
+    const erro = $('nu-erro');
+    erro.hidden = true;
+    $('nu-salvar').disabled = true;
+    try {
+      await api('/api/admin/usuarios', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome: $('nu-nome').value, email: $('nu-email').value,
+          whatsapp: $('nu-whatsapp').value, senha: $('nu-senha').value,
+          permissoes: permissoesMarcadas($('nu-permissoes')),
+        }) });
+      for (const id of ['nu-nome', 'nu-email', 'nu-whatsapp', 'nu-senha'])
+        $(id).value = '';
+      $('form-novo-usuario').hidden = true;
+      aviso('Usuário criado. Passe o e-mail e a senha para a pessoa entrar.', true);
+      await carregarUsuarios();
+    } catch (err) {
+      erro.textContent = err.message;
+      erro.hidden = false;
+    } finally { $('nu-salvar').disabled = false; }
+  };
+
+
+  // ---------- ministérios: organograma do governo (v27) ----------
+  // Só quem tem a permissão "ministerios" (master sempre) vê a aba; a
+  // trava de verdade é no servidor. Governo -> Pastores -> Ministérios,
+  // caixinhas coloridas com ícone, líder e co-líder; clicar edita.
+  const CORES_ORG = ['#15803d', '#1d4ed8', '#ea580c', '#7e22ce', '#db2777',
+    '#0891b2', '#b45309', '#57534e', '#a40000', '#0f766e'];
+  const ICONES_ORG = ['⛪', '👑', '🤝', '🧭', '✝️', '🕊️', '🙏', '🎵', '📖',
+    '💞', '🌸', '🛡️', '🔥', '🧺', '✨', '🔧', '🏗️', '🧩', '👶', '🎤',
+    '📸', '💡', '❤️', '🌱'];
+  const NIVEIS_ORG = [
+    ['governo', 'Governo'], ['pastor', 'Pastores'], ['ministerio', 'Ministérios'],
+  ];
+  let todasCaixas = [];
+  let caixaEditando = null; // {id} existente ou {tipo} nova
+
+  function caixaOrganograma(c) {
+    const artigo = document.createElement('article');
+    artigo.className = 'caixa-org' + (c.ativo ? '' : ' inativa') +
+      (caixaEditando?.id === c.id ? ' editando' : '');
+    artigo.style.setProperty('--cor', c.cor);
+    artigo.tabIndex = 0;
+    artigo.setAttribute('role', 'button');
+    artigo.setAttribute('aria-label', 'Editar ' + c.nome);
+    const icone = document.createElement('div');
+    icone.className = 'icone';
+    icone.textContent = c.icone;
+    const nome = document.createElement('h4');
+    nome.textContent = c.nome;
+    artigo.append(icone, nome);
+    if (c.detalhe) {
+      const detalhe = document.createElement('p');
+      detalhe.className = 'detalhe';
+      detalhe.textContent = c.detalhe;
+      artigo.append(detalhe);
+    }
+    if (c.tipo !== 'governo') {
+      const pessoas = document.createElement('div');
+      pessoas.className = 'pessoas';
+      for (const [cargo, pessoa] of [['Líder', c.lider], ['Co-líder', c.co_lider]]) {
+        const linha = document.createElement('div');
+        const rotulo = document.createElement('span');
+        rotulo.className = 'cargo';
+        rotulo.textContent = cargo;
+        const valor = document.createElement('span');
+        valor.textContent = pessoa || 'a definir';
+        if (!pessoa) valor.className = 'a-definir';
+        linha.append(rotulo, valor);
+        pessoas.append(linha);
+      }
+      artigo.append(pessoas);
+    }
+    if (!c.ativo) {
+      const badge = document.createElement('span');
+      badge.className = 'badge inativo';
+      badge.textContent = 'Inativa';
+      badge.style.marginTop = '10px';
+      artigo.append(badge);
+    }
+    const acoes = document.createElement('div');
+    acoes.className = 'org-acoes';
+    const doNivel = todasCaixas.filter(x => x.tipo === c.tipo);
+    const pos = doNivel.findIndex(x => x.id === c.id);
+    for (const [rotulo, delta, titulo] of [['←', -1, 'Mover para a esquerda'],
+                                           ['→', 1, 'Mover para a direita']]) {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'claro';
+      botao.textContent = rotulo;
+      botao.title = titulo;
+      botao.setAttribute('aria-label', `${titulo}: ${c.nome}`);
+      botao.disabled = pos + delta < 0 || pos + delta >= doNivel.length;
+      botao.onclick = async e => {
+        e.stopPropagation();
+        const ids = doNivel.map(x => x.id);
+        [ids[pos], ids[pos + delta]] = [ids[pos + delta], ids[pos]];
+        try {
+          todasCaixas = (await api('/api/admin/ministerios/reordenar', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids }) })).caixas;
+          desenharOrganograma();
+        } catch (err) { aviso(err.message); }
+      };
+      acoes.append(botao);
+    }
+    const dica = document.createElement('span');
+    dica.className = 'editar-dica';
+    dica.textContent = 'clique para editar';
+    acoes.append(dica);
+    artigo.append(acoes);
+    artigo.onclick = () => abrirEditorCaixa(c);
+    artigo.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirEditorCaixa(c); }
+    };
+    return artigo;
+  }
+
+  function desenharOrganograma() {
+    const caixa = $('organograma');
+    const partes = [];
+    const ministerios = todasCaixas.filter(c => c.tipo === 'ministerio');
+    const comLider = ministerios.filter(c => c.lider).length;
+    $('contagem-ministerios').textContent = ministerios.length
+      ? `${ministerios.length} ministérios · ${comLider} com líder definido` : '';
+    NIVEIS_ORG.forEach(([tipo, titulo], i) => {
+      if (i > 0) {
+        const ligacao = document.createElement('div');
+        ligacao.className = 'org-ligacao';
+        ligacao.setAttribute('aria-hidden', 'true');
+        partes.push(ligacao);
+      }
+      const nivel = document.createElement('div');
+      nivel.className = 'org-nivel';
+      const h3 = document.createElement('h3');
+      h3.textContent = titulo;
+      nivel.append(h3);
+      const doNivel = todasCaixas.filter(c => c.tipo === tipo);
+      if (!doNivel.length) {
+        const vazio = document.createElement('p');
+        vazio.className = 'org-vazio';
+        vazio.textContent = tipo === 'pastor'
+          ? 'Nenhuma caixinha de pastor ainda. Clique em “+ Pastor” para adicionar.'
+          : 'Nenhuma caixinha aqui ainda.';
+        nivel.append(vazio);
+      } else {
+        const grade = document.createElement('div');
+        grade.className = 'org-grade ' +
+          (tipo === 'governo' ? 'governo' : tipo === 'pastor' ? 'pastores' : 'ministerios');
+        grade.append(...doNivel.map(caixaOrganograma));
+        nivel.append(grade);
+      }
+      partes.push(nivel);
+    });
+    caixa.replaceChildren(...partes);
+  }
+
+  async function carregarMinisterios() {
+    todasCaixas = await api('/api/admin/ministerios');
+    desenharOrganograma();
+  }
+
+  function abrirEditorCaixa(c) {
+    caixaEditando = c.id ? { id: c.id, tipo: c.tipo } : { tipo: c.tipo };
+    $('org-editor-titulo').textContent = c.id
+      ? 'Editar — ' + c.nome
+      : (c.tipo === 'pastor' ? 'Nova caixinha de pastor' : 'Novo ministério');
+    $('org-nome').value = c.nome || '';
+    $('org-detalhe').value = c.detalhe || '';
+    $('org-lider').value = c.lider || '';
+    $('org-co-lider').value = c.co_lider || '';
+    $('org-ativo').checked = c.ativo !== false;
+    const iconeSel = $('org-icone');
+    iconeSel.replaceChildren(...ICONES_ORG.map(i => {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = i;
+      return o;
+    }));
+    iconeSel.value = ICONES_ORG.includes(c.icone) ? c.icone : '⛪';
+    $('org-paleta').replaceChildren(...CORES_ORG.map(cor => {
+      const label = document.createElement('label');
+      label.title = cor;
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'org-cor';
+      input.value = cor;
+      input.checked = cor === (c.cor || CORES_ORG[1]);
+      const amostra = document.createElement('span');
+      amostra.className = 'amostra';
+      amostra.style.background = cor;
+      label.append(input, amostra);
+      return label;
+    }));
+    $('org-remover').hidden = !c.id || c.tipo === 'governo';
+    $('org-erro').hidden = true;
+    $('form-caixa').hidden = false;
+    desenharOrganograma();
+    $('form-caixa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('org-nome').focus();
+  }
+
+  $('novo-pastor').onclick = () =>
+    abrirEditorCaixa({ tipo: 'pastor', icone: '✝️', cor: CORES_ORG[3] });
+  $('novo-ministerio').onclick = () =>
+    abrirEditorCaixa({ tipo: 'ministerio', icone: '⛪', cor: CORES_ORG[1] });
+  $('org-cancelar').onclick = () => {
+    caixaEditando = null;
+    $('form-caixa').hidden = true;
+    desenharOrganograma();
+  };
+  $('org-salvar').onclick = async () => {
+    const erro = $('org-erro');
+    erro.hidden = true;
+    $('org-salvar').disabled = true;
+    const dados = {
+      nome: $('org-nome').value, detalhe: $('org-detalhe').value,
+      lider: $('org-lider').value, co_lider: $('org-co-lider').value,
+      icone: $('org-icone').value, ativo: $('org-ativo').checked,
+      cor: document.querySelector('input[name=org-cor]:checked')?.value,
+    };
+    try {
+      if (caixaEditando?.id) {
+        await api(`/api/admin/ministerios/${caixaEditando.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dados) });
+        aviso('Caixinha salva.', true);
+      } else {
+        await api('/api/admin/ministerios', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...dados, tipo: caixaEditando?.tipo }) });
+        aviso('Caixinha criada no organograma.', true);
+      }
+      caixaEditando = null;
+      $('form-caixa').hidden = true;
+      await carregarMinisterios();
+    } catch (err) {
+      erro.textContent = err.message;
+      erro.hidden = false;
+    } finally { $('org-salvar').disabled = false; }
+  };
+  $('org-remover').onclick = async () => {
+    if (!caixaEditando?.id) return;
+    if (!confirm('Remover esta caixinha do organograma?')) return;
+    try {
+      await api(`/api/admin/ministerios/${caixaEditando.id}`, { method: 'DELETE' });
+      caixaEditando = null;
+      $('form-caixa').hidden = true;
+      aviso('Caixinha removida.', true);
+      await carregarMinisterios();
+    } catch (err) {
+      $('org-erro').textContent = err.message;
+      $('org-erro').hidden = false;
+    }
+  };
+
   // Sair: limpa o cookie no servidor e apaga tudo que estava na tela
   // (reembolsos, Pix, fotos, listas e edições), voltando ao login.
   $('sair').onclick = async () => {
@@ -1634,6 +2304,14 @@
     $('filtro-evento').value = '';
     $('inscricoes').replaceChildren();
     $('eventos-admin').replaceChildren();
+    todasCaixas = [];
+    caixaEditando = null;
+    $('organograma').replaceChildren();
+    $('form-caixa').hidden = true;
+    todosUsuarios = [];
+    usuariosExpandidos.clear();
+    $('usuarios').replaceChildren();
+    $('form-novo-usuario').hidden = true;
     $('novo-evento').value = '';
     $('edicoes').replaceChildren();
     $('ministerios').value = '';

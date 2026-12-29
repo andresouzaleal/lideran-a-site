@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Família Penha</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; background: #f4f4f2; color: #111;
@@ -11,6 +12,7 @@
   header { text-align: center; margin-bottom: 22px; }
   header img { width: 210px; max-width: 70%; }
   h1 { font-size: 20px; margin: 16px 0 0; }
+  #boasVindas { text-align: center; color: #555; margin: -8px 0 18px; font-size: 15px; }
   label, .rotulo { display: block; font-weight: 600; font-size: 14px; margin: 16px 0 6px; }
   input, select, textarea { width: 100%; font: inherit; color: inherit; background: #fff;
          border: 1px solid #c9c9c5; border-radius: 10px; padding: 12px; min-height: 48px; }
@@ -118,27 +120,28 @@
 </header>
 <main>
   <h1 id="titulo">O que você precisa?</h1>
+  <p id="boasVindas" hidden></p>
 
   <button type="button" id="voltar" hidden>← Menu</button>
 
   <nav id="telaMenu">
-    <button type="button" class="verde" data-tela="telaReembolso">
+    <button type="button" class="verde" data-tela="telaReembolso" data-app="lideranca">
       <span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9c-.5-1-1.600-1.500-3-1.500-1.700 0-3 .900-3 2.200 0 3 6 1.600 6 4.600 0 1.300-1.300 2.200-3 2.200-1.500 0-2.600-.600-3.100-1.700M12 5.500v2M12 16.500v2"/></svg></span>
       <span class="texto">Reembolsos<small>Envie o comprovante</small></span><span class="seta" aria-hidden="true">›</span>
     </button>
-    <button type="button" class="azul" data-tela="telaFreq">
+    <button type="button" class="azul" data-tela="telaFreq" data-app="lideranca">
       <span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-3.600 3-6 6.500-6s6.500 2.400 6.500 6M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.100.900 3.500 2.900 3.500 5.500"/></svg></span>
       <span class="texto">Controle de Frequência<small>Ata de culto</small></span><span class="seta" aria-hidden="true">›</span>
     </button>
-    <button type="button" class="roxo" data-tela="telaFront">
+    <button type="button" class="roxo" data-tela="telaFront" data-app="lideranca">
       <span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.500" height="6" rx="2"/><rect x="16.500" y="14" width="4.500" height="6" rx="2"/></svg></span>
       <span class="texto">NO FRONT<small>Áudios da semana</small></span><span class="seta" aria-hidden="true">›</span>
     </button>
-    <button type="button" class="laranja" data-tela="telaInscricao">
+    <button type="button" class="laranja" data-tela="telaInscricao" data-app="aplicativo">
       <span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg></span>
       <span class="texto">Inscrição de Eventos<small>Garanta sua vaga</small></span><span class="seta" aria-hidden="true">›</span>
     </button>
-    <button type="button" class="em-construcao" disabled aria-disabled="true">
+    <button type="button" class="em-construcao" data-app="lideranca" disabled aria-disabled="true">
       <span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.500 7.500v9L12 21l8.500-4.500v-9zM3.500 7.500 12 12l8.500-4.500M12 12v9M7.700 5.300l8.600 4.500"/></svg></span>
       <span class="texto">Requisição de Material<small>Em construção</small></span>
     </button>
@@ -332,7 +335,7 @@
 </main>
 <footer>
   <strong>Família Penha</strong>
-  Igreja Cristã da Família<br>© <span id="ano"></span> · versão 24
+  Igreja Cristã da Família<br>© <span id="ano"></span> · versão 27
 </footer>
 
 <script>
@@ -344,6 +347,34 @@
     tipos: ['Alimentação', 'Equipamento', 'Material de Construção', 'Limpeza', 'Outros']
   };
   const $ = id => document.getElementById(id);
+  // Dois endereços, um sistema (v26): lideranca.* é só para líderes
+  // (reembolsos, frequência, NO FRONT, requisições); aplicativo.* é para
+  // todos os membros (Inscrição de Eventos e futuras opções). Host
+  // desconhecido (localhost/preview) cai no modo seguro "aplicativo" e
+  // aceita ?app=lideranca|aplicativo para testar; nos domínios de
+  // produção vale só o hostname. O Worker aplica a mesma regra nas APIs
+  // e no /admin.html — aqui é só o menu/título.
+  const MODO = (() => {
+    const host = location.hostname.toLowerCase();
+    if (host === 'lideranca.familiapenha.com.br' || host.startsWith('lideranca.'))
+      return 'lideranca';
+    if (host === 'aplicativo.familiapenha.com.br' || host.startsWith('aplicativo.'))
+      return 'aplicativo';
+    return new URLSearchParams(location.search).get('app') === 'lideranca'
+      ? 'lideranca' : 'aplicativo';
+  })();
+  document.querySelectorAll('#telaMenu [data-app]').forEach(b => {
+    b.hidden = b.dataset.app !== MODO;
+  });
+  if (MODO === 'aplicativo') {
+    document.title = 'Aplicativo Família Penha';
+    $('titulo').textContent = 'Aplicativo Família Penha';
+    $('boasVindas').textContent =
+      'Bem-vindo ao aplicativo da nossa igreja! Escolha uma opção:';
+    $('boasVindas').hidden = false;
+  } else {
+    document.title = 'Liderança Família Penha';
+  }
   const MAX_FOTOS = 5;
   const MAX_FOTOS_INSCRICAO = 3;
 
@@ -357,7 +388,7 @@
     }
   }
   preencherListas(LISTAS);
-  fetch('/api/listas').then(r => r.ok ? r.json() : null)
+  if (MODO === 'lideranca') fetch('/api/listas').then(r => r.ok ? r.json() : null)
     .then(l => { if (l && l.ministerios.length && l.tipos.length) preencherListas(l); })
     .catch(() => {});
 
@@ -632,9 +663,14 @@
   };
 
   // ----- Menu -----
-  const TITULOS = { telaMenu: 'O que você precisa?', telaReembolso: 'Solicitação de Reembolso', telaFreq: 'Ata de Culto', telaFront: 'NO FRONT', telaInscricao: 'Inscrição de Eventos' };
+  const TITULOS = { telaMenu: MODO === 'aplicativo' ? 'Aplicativo Família Penha' : 'O que você precisa?', telaReembolso: 'Solicitação de Reembolso', telaFreq: 'Ata de Culto', telaFront: 'NO FRONT', telaInscricao: 'Inscrição de Eventos' };
+  const TELAS_DO_MODO = MODO === 'aplicativo'
+    ? ['telaMenu', 'telaInscricao']
+    : ['telaMenu', 'telaReembolso', 'telaFreq', 'telaFront'];
   function abrir(tela) {
+    if (!TELAS_DO_MODO.includes(tela)) tela = 'telaMenu';
     for (const id in TITULOS) $(id).hidden = id !== tela;
+    $('boasVindas').hidden = !(MODO === 'aplicativo' && tela === 'telaMenu');
     $('titulo').textContent = TITULOS[tela];
     $('voltar').hidden = tela === 'telaMenu';
     // No NO FRONT, o banner ocupa o lugar do cabeçalho e do título

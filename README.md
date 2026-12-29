@@ -1,25 +1,28 @@
-# App Família Penha na Cloudflare — `lideranca.familiapenha.com.br`
+# App Família Penha na Cloudflare — `lideranca.familiapenha.com.br` + `aplicativo.familiapenha.com.br`
 
 Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência,
 NO FRONT e Inscrição de Eventos), no mesmo padrão do curso de casais:
 código no GitHub, deploy automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 22 no ar em `lideranca.familiapenha.com.br`** (Worker
+**Estado: versão 24 no ar em `lideranca.familiapenha.com.br`** (Worker
 `lideran-a-site`, D1 `lideranca-db`, R2 `lideranca-arquivos`; André decidiu
 virar tudo para a Cloudflare, o antigo nunca esteve em produção). A
-**versão 24** (v23: várias fotos por reembolso; v24: Inscrição de Eventos
-+ fotos em modo linha) está construída e testada localmente,
-**aguardando a aprovação do André e o deploy** — tem duas migrations
-novas (`0003_reembolso_fotos.sql` e `0004_eventos_inscricoes.sql`,
-aplicar ANTES do deploy), sem secret novo.
+**versão 27** (v25: Gestão de Usuários; v26: dois endereços — liderança ×
+aplicativo dos membros; v27: aba Ministérios com organograma do governo)
+está construída e testada localmente,
+**aguardando a aprovação do André e o deploy** — tem as migrations
+`0005_usuarios.sql` e `0006_ministerios.sql` (aplicar ANTES do deploy),
+sem secret novo, e o
+segundo domínio `aplicativo.familiapenha.com.br` para ligar como custom
+domain do mesmo Worker na publicação.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9 + Inscrição de Eventos, rodapé **versão 24** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 27** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
-| Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql` + `0003_reembolso_fotos.sql` + `0004_eventos_inscricoes.sql`) | Planilha "Reembolsos Família Penha" |
+| Banco | D1 `lideranca-db` (migrations `0001`–`0006`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
 | Painel admin (3 perfis) | `public/admin.html`, um secret por perfil | Acesso à planilha |
 | Configuração | `cloudflare.config.ts` (cf), `vite.config.ts`, `package.json` | — |
@@ -394,6 +397,126 @@ de testar a v23 no celular — fotos em **modo linha** em vez de boxes.
   (`inscricao-celular.html`, `reembolso-celular.html` com as fotos em
   linha e `inscricoes-desktop.html` com a aba do admin funcionando).
 
+### Gestão de usuários do painel (versão 25)
+
+O sistema cresceu e o acesso deixou de ser só 3 perfis fixos. Agora são
+três formas de entrar, todas com a trava **no servidor, por rota**
+(403 sem permissão — esconder a aba é só conveniência):
+
+1. **Admin master**: usuário `andre` + secret `ADMIN_PASSWORD`. Não
+   depende do banco, nunca fica trancado fora e ninguém apaga/desativa
+   o master pela tela (ele nem está no banco). Tem tudo, inclusive a
+   aba **Usuários**.
+2. **Usuários do banco** (migration `0005_usuarios.sql`): o André cria
+   na aba **Usuários** — nome, e-mail, WhatsApp, senha inicial e as
+   caixinhas do que a pessoa pode acessar — e distribui a senha. O
+   login é o **e-mail + senha**. A senha nunca fica em claro: só hash
+   PBKDF2 (WebCrypto, 100 mil iterações) com salt próprio, e hash/salt
+   nunca saem da API nem voltam para a tela.
+3. **Perfis legados por secret** (compatibilidade): `cleide`
+   (`SECRETARIA_PASSWORD` = Reembolsos + Inscrições) e `sidao`
+   (`MIDIAS_PASSWORD` = NO FRONT) continuam entrando, para ninguém
+   ficar trancado na virada.
+
+Permissões das caixinhas: **Reembolsos, Inscrições, Listas, NO FRONT,
+Ministérios (governo, v27) e Usuários (gestão)**. As abas do painel aparecem conforme as permissões
+de quem entrou; o header mostra o nome da pessoa (+ "master" para o
+André) e o botão Sair. Exportar frequência (ata) e operar a
+fila/resultado do PROVER seguem só do master/legado Geral — enfileirar
+reembolso ao PROVER é de quem tem Reembolsos, como antes.
+
+Operação na aba Usuários (só quem tem a permissão Usuários; na prática
+o master): lista em linhas com nome, e-mail (login), WhatsApp clicável,
+badges das permissões e estado; **+ Novo usuário** abre o formulário
+com as caixinhas; clicar na linha expande a edição (dados, caixinhas,
+trocar senha em campo novo vazio, desativar/reativar). Validações:
+e-mail válido e único, WhatsApp brasileiro válido, senha com pelo
+menos 8 caracteres e pelo menos uma permissão marcada. **Desativar
+vale na hora**: a pessoa não entra de novo e a sessão aberta cai;
+trocar permissão também vale na hora (a sessão relê o banco a cada
+requisição), sem apagar o cadastro.
+
+Proteções da gestão: só o **master** concede ou retira a permissão
+Usuários, e quem a tem sem ser master não edita/desativa/troca a senha
+de outro usuário que também a tenha, nem desativa a si mesmo — ninguém
+toma o painel nem tranca o André fora. A migration não cria nenhum
+usuário (nenhuma senha inventada): os acessos nascem na tela.
+
+**Migrar cleide/sidao e aposentar os secrets legados** (quando o André
+quiser): criar os usuários deles na aba Usuários (Cleide com
+Reembolsos + Inscrições; Pr. Sidao com NO FRONT), passar e-mail+senha,
+confirmar que cada um entrou pelo novo login e só então remover
+`SECRETARIA_PASSWORD` e `MIDIAS_PASSWORD` na Cloudflare. O
+`ADMIN_PASSWORD` fica para sempre: é o master e assina a sessão dos
+usuários do banco.
+
+### Dois endereços, um sistema (versão 26)
+
+Decisão do André em 28/12/2026: o sistema cresceu e precisa segregar.
+**Mesmo Worker, mesmo D1/R2 e mesmo painel admin** alimentando dois
+endereços — o hostname decide o menu e as APIs públicas:
+
+| Endereço | Para quem | Menu público |
+|---|---|---|
+| `lideranca.familiapenha.com.br` | Só líderes — **link não divulgado** | Reembolsos, Controle de Frequência, NO FRONT, Requisição de Material (último, clarinha/desativada) |
+| `aplicativo.familiapenha.com.br` | Todos os membros da igreja | Inscrição de Eventos (primeiro e único por enquanto; estrutura pronta para novas opções de membros) |
+
+- A Inscrição de Eventos **saiu** do endereço da liderança (menu e API
+  pública) e mora só no aplicativo dos membros, com título/boas-vindas
+  "Aplicativo Família Penha" e a mesma identidade visual/logo.
+- O **admin continua só na liderança**: `/admin.html` e `/api/admin/*` no
+  endereço dos membros respondem 404 elegante, **sem redirecionar** —
+  nada de revelar o link da liderança para quem chutar o caminho. As
+  travas de perfil/permissão do painel não mudaram.
+- APIs públicas segregadas no Worker (404 fora do modo): membros só
+  `/api/eventos` + `/api/inscricoes`; liderança `/api/listas`,
+  `/api/reembolsos`, `/api/frequencia` e `/api/front/*`. A inscrição
+  enviada pelo aplicativo grava no mesmo banco e aparece na aba
+  Inscrições do mesmo admin.
+- Host desconhecido (localhost, workers.dev, preview de arquivo) cai no
+  modo seguro **aplicativo** (nada de liderança por acidente) e aceita
+  `?app=lideranca|aplicativo` para testar os dois menus localmente. Nos
+  dois domínios de produção o parâmetro é ignorado: vale só o hostname.
+- `/health` responde `versao: 26` e o `modo` do endereço.
+- Previews locais com dados fictícios: `../preview-v26/`
+  (`aplicativo-celular.html` e `lideranca-celular.html`).
+
+
+### Ministérios — organograma do governo (versão 27)
+
+Nova aba **Ministérios** no painel, por enquanto só para o **governo**
+(André, Pr. Sidney/Sidão e Valério). É uma permissão nova nas caixinhas
+da Gestão de Usuários — `ministerios` — com trava **no servidor, por
+rota** (403 sem permissão); o master sempre tem. Os perfis legados
+`cleide`/`sidao` **não ganham** essa permissão automaticamente: o André
+marca a caixinha **Ministérios (governo)** ao criar os acessos do Sidney
+e do Valério na aba Usuários. Como a gestão de usuários, só o master
+concede/retira `ministerios` e só ele edita/desativa quem a tem.
+
+Organograma visual em três níveis, com linha de ligação entre eles:
+
+| Nível | Caixinhas |
+|---|---|
+| **Governo** (topo) | Pr. Sidão (Presidente), Valério (Vice-presidente) e André Leal (Tesoureiro) — seed nomeado, editável, sem remover nem adicionar |
+| **Pastores** | Começa vazio (nenhum nome inventado); **+ Pastor** adiciona caixinhas |
+| **Ministérios** | Seed com os ministérios da lista atual do app (Casais, Cesta Básica, Diaconia, Escola biblica, Homens, Intercessão, Jovens, Limpeza, Louvor, Manutenção, Mulheres, Reforma, Outros — Governo/Pastores já são os níveis acima), ainda sem líder/co-líder |
+
+Cada caixinha é colorida (paleta de 10 cores), com ícone, nome,
+cargo/detalhe e, fora do Governo, **líder e co-líder** visíveis (ou
+"a definir" discreto enquanto não preencherem). Clicar na caixinha abre
+o editor (nome, cargo/detalhe, líder, co-líder, ícone, cor, ativa/
+inativa e remover — Governo não remove); **+ Pastor**/**+ Ministério**
+criam caixinhas novas e as setinhas ← → reordenam dentro do nível. O
+cabeçalho conta quantos ministérios já têm líder definido.
+
+Dados na migration `0006_ministerios.sql` (tabela `organograma_caixas`:
+tipo governo/pastor/ministerio, nome, detalhe, cor, ícone, líder,
+co-líder, ordem, ativo; seed idempotente por tipo+nome). API:
+`GET/POST /api/admin/ministerios`, `PATCH/DELETE
+/api/admin/ministerios/:id` e `POST /api/admin/ministerios/reordenar`,
+tudo exigindo a permissão `ministerios`. Preview local com dados
+fictícios: `../preview-v27/ministerios-desktop.html`.
+
 ## Decisão de storage: R2, com fallback no D1
 
 Conferido na documentação da Cloudflare em 28/12/2026:
@@ -453,13 +576,113 @@ WhatsApp com 55/fixo, recusas de WhatsApp inválido/nome/evento/
 fotos demais sem gravar, Geral adicionando/renomeando/desativando
 evento — some do combo, recusa inscrição nova e mantém a antiga —,
 Mídias 403 e sem sessão 401 nas inscrições, Secretária sem gerenciar
-eventos). Resultado na entrega da v24: **40/40 passando**.
+eventos) e a gestão de usuários da v25 (master cria usuário e o login
+por e-mail+senha entra só nas áreas marcadas, 403 nas demais, senha
+errada/e-mail inexistente 401 genérico, e-mail duplicado/inválido,
+senha curta, sem permissão e WhatsApp inválido recusados, editar
+permissões e desativar valendo na hora mesmo com sessão aberta, troca
+de senha, hash/salt sem vazar na API, só o master concedendo a
+permissão Usuários e legado cleide/sidao seguindo entrando).
+a separação por endereço da v26 (modo pelo hostname, `?app=` só fora de
+produção, admin 404 no aplicativo sem revelar o link da liderança, APIs
+públicas segregadas e inscrição pelo aplicativo gravando no mesmo
+banco) e o organograma da v27 (seed do governo nomeado e dos ministérios
+da lista sem líder, permissão `ministerios` entrando para usuário do
+banco e 403 para legado cleide/sidao e usuário comum, só o master
+concedendo a permissão, CRUD de caixinha de pastor/ministério,
+validações, reordenar dentro do nível e Governo protegido contra
+remoção). Resultado na entrega da v27: **50/50 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar a versão 24 (inscrição de eventos + várias fotos)
+## Como publicar a versão 27 (ministérios/organograma; acumula v25+v26)
+
+**Tem duas migrations** (`0005_usuarios.sql` e `0006_ministerios.sql`,
+aplicar ANTES do deploy), nenhum secret novo e **um domínio novo para
+ligar**: `aplicativo.familiapenha.com.br` como **custom domain do mesmo
+Worker** (`lideran-a-site`) — a zona `familiapenha.com.br` já está na
+Cloudflare, o HTTPS sai automático. O `lideranca.familiapenha.com.br`
+continua como está.
+
+1. André aprova os previews em `../preview-v27/` (organograma),
+   `../preview-v26/` (menus dos dois endereços) e `../preview-v25/`
+   (aba Usuários).
+2. **Aplicar as migrations `0005_usuarios.sql` e
+   `0006_ministerios.sql` no D1 de produção ANTES do deploy** (a 0005
+   cria a tabela `usuarios` vazia; a 0006 cria o organograma já com o
+   seed do governo e dos ministérios).
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho (deploy command já
+   ajustado para `npx cf deploy --prebuilt --force`).
+4. **Ligar `aplicativo.familiapenha.com.br`** como custom domain do
+   Worker `lideran-a-site` (painel da Cloudflare ou API; registrar
+   também em `cloudflare.config.ts` — `APLICATIVO_BASE_URL`).
+5. Conferência: rodapé **versão 27** nos dois endereços e no painel;
+   entrar como `andre` e ver as abas **Usuários** e **Ministérios**
+   (organograma com Governo no topo); criar os acessos do Sidney e do
+   Valério marcando **Ministérios (governo)** e conferir que eles veem
+   a aba — Cleide e Sidao pelos logins antigos não veem;
+   `lideranca...` sem Inscrição de Eventos e `aplicativo...` só com
+   Inscrição de Eventos, inscrição de teste caindo na aba Inscrições e
+   `aplicativo.../admin.html` respondendo "Página não encontrada". Só
+   depois divulgar o `aplicativo...` para os membros — o da liderança
+   segue sem divulgação.
+
+## Como publicar a versão 26 (dois endereços; acumulada na v27)
+
+**Tem a migration da v25** (`0005_usuarios.sql`, aplicar ANTES do
+deploy), nenhum secret novo e **um domínio novo para ligar**:
+`aplicativo.familiapenha.com.br` como **custom domain do mesmo Worker**
+(`lideran-a-site`) — a zona `familiapenha.com.br` já está na Cloudflare,
+o HTTPS sai automático. O `lideranca.familiapenha.com.br` continua como
+está.
+
+1. André aprova os previews em `../preview-v26/` (menu dos membros e
+   menu da liderança no celular) e o da v25 em `../preview-v25/`.
+2. **Aplicar a migration `0005_usuarios.sql` no D1 de produção ANTES do
+   deploy** (cria a tabela `usuarios` vazia; não cria nenhum acesso).
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho (deploy command já
+   ajustado para `npx cf deploy --prebuilt --force`).
+4. **Ligar `aplicativo.familiapenha.com.br`** como custom domain do
+   Worker `lideran-a-site` (painel da Cloudflare ou API; registrar
+   também em `cloudflare.config.ts` — `APLICATIVO_BASE_URL`).
+5. Conferência: rodapé **versão 26** nos dois endereços e no painel;
+   `lideranca...` sem Inscrição de Eventos no menu e com
+   Reembolsos/Frequência/NO FRONT/Requisição clarinha por último;
+   `aplicativo...` abrindo em "Aplicativo Família Penha" só com
+   Inscrição de Eventos; enviar uma inscrição de teste pelo aplicativo
+   e vê-la na aba Inscrições do admin (na liderança);
+   `aplicativo.../admin.html` respondendo "Página não encontrada";
+   entrar como `andre` e ver a aba **Usuários** (conferência da v25).
+   Só depois divulgar o `aplicativo...` para os membros — o da
+   liderança segue sem divulgação.
+
+## Como publicar a versão 25 (gestão de usuários — acumulada na v26)
+
+**Tem uma migration nova** (`0005_usuarios.sql`) e nenhum secret novo
+(o `ADMIN_PASSWORD` continua sendo o master e assina a sessão dos
+usuários do banco; `SECRETARIA_PASSWORD`/`MIDIAS_PASSWORD` seguem
+valendo para cleide/sidao até a migração deles, ver a seção da v25).
+
+1. André aprova o preview em `../preview-v25/` (aba Usuários no
+   desktop, com dados fictícios).
+2. **Aplicar a migration `0005_usuarios.sql` no D1 de produção ANTES
+   do deploy** (cria a tabela `usuarios` vazia; não cria nenhum acesso
+   e não altera dado existente).
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho (deploy command já
+   ajustado para `npx cf deploy --prebuilt --force`).
+4. Conferência: rodapé **versão 25** no app e no painel; entrar como
+   `andre` e ver a aba **Usuários**; criar um usuário de teste com uma
+   permissão só (ex.: NO FRONT), sair, entrar com o e-mail+senha dele
+   e conferir que só aquela aba aparece; desativar o teste e conferir
+   que ele não entra mais. Cleide e Sidao seguem entrando pelos
+   usuários antigos.
+
+## Como publicar a versão 24 (histórico — já publicada) (inscrição de eventos + várias fotos)
 
 **Tem duas migrations novas** (`0003_reembolso_fotos.sql`, da v23, e
 `0004_eventos_inscricoes.sql`, da v24) e nenhum secret novo (os 3

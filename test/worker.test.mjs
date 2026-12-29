@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import worker, { proximaTerca } from "../src/index.js";
+import worker, { proximaTerca, modoDoEndereco, apiPermitidaNoModo } from "../src/index.js";
 
-const MIGRATION = ["0001_init.sql", "0002_prover.sql", "0003_reembolso_fotos.sql", "0004_eventos_inscricoes.sql"]
+const MIGRATION = ["0001_init.sql", "0002_prover.sql", "0003_reembolso_fotos.sql", "0004_eventos_inscricoes.sql", "0005_usuarios.sql", "0006_ministerios.sql"]
   .map((f) => readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"))
   .join("\n");
 
@@ -56,6 +56,12 @@ const postJson = (env, caminho, dados, headers = {}) =>
   chamar(env, caminho, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
                          body: JSON.stringify(dados) });
 const admin = { "x-admin-user": "andre", "x-admin-password": SENHA };
+// Endereço dos membros (v26): inscrição pública mora aqui.
+const chamarApp = (env, caminho, opcoes = {}) =>
+  worker.fetch(new Request("https://aplicativo.familiapenha.com.br" + caminho, opcoes), env);
+const postJsonApp = (env, caminho, dados, headers = {}) =>
+  chamarApp(env, caminho, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
+                         body: JSON.stringify(dados) });
 
 const FOTO = "data:image/jpeg;base64," + Buffer.from("foto-jpeg-falsa").toString("base64");
 const REEMBOLSO = { data: "2026-12-28", ministerio: "Louvor", tipo: "Alimentação",
@@ -215,7 +221,7 @@ test("terça-feira seguinte: quem envia na terça fica para a outra semana", () 
 test("login com usuário e senha identifica os 3 perfis e a sessão devolve os acessos", async () => {
   const env = ambiente();
   const casos = [
-    ["andre", SENHA, "geral", ["reembolsos", "inscricoes", "frequencia", "listas", "front", "prover"]],
+    ["andre", SENHA, "geral", ["reembolsos", "inscricoes", "frequencia", "listas", "front", "ministerios", "prover", "usuarios"]],
     ["cleide", SENHA_SECRETARIA, "secretaria", ["reembolsos", "inscricoes"]],
     ["sidao", SENHA_MIDIAS, "midias", ["front"]],
   ];
@@ -343,7 +349,10 @@ test("senhas iguais entre perfis: cada usuário só entra no próprio perfil", a
   assert.equal((await login(env2, "andre", SENHA_MIDIAS)).status, 401);
 
   const { headers } = await login(ambiente(), "cleide", SENHA_SECRETARIA);
-  const adulterado = headers.Cookie.replace("=secretaria.", "=geral.");
+  // Trocar o payload da sessão (secretaria -> geral) invalida a assinatura
+  const payloadGeral = Buffer.from(JSON.stringify({ tipo: "perfil", perfil: "geral" }))
+    .toString("base64url");
+  const adulterado = headers.Cookie.replace(/=v2\.[^.]+\./, `=v2.${payloadGeral}.`);
   assert.notEqual(adulterado, headers.Cookie);
   assert.equal((await chamar(ambiente(), "/api/admin/reembolsos",
     { headers: { Cookie: adulterado } })).status, 401);
@@ -757,7 +766,7 @@ const INSCRICAO = { nome: "Pessoa Teste da Silva", whatsapp: "(11) 99999-8888",
   obs: "Primeira vez", fotos: [fotoDe("comprovante-pix")] };
 
 async function eventosPublicos(env) {
-  const r = await chamar(env, "/api/eventos");
+  const r = await chamarApp(env, "/api/eventos");
   assert.equal(r.status, 200);
   return r.json();
 }
@@ -771,7 +780,7 @@ test("eventos públicos vêm do seed editável (3 exemplos ativos)", async () =>
 test("inscrição válida grava, normaliza WhatsApp e guarda o comprovante", async () => {
   const env = ambiente();
   const [evento] = await eventosPublicos(env);
-  const r = await postJson(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
+  const r = await postJsonApp(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
   assert.equal(r.status, 201);
   assert.equal((await r.json()).evento, "Evento de Mulheres");
   const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
@@ -795,7 +804,7 @@ test("inscrição sem comprovante entra; WhatsApp aceita 55 e fixo", async () =>
   const env = ambiente();
   const [, kids] = await eventosPublicos(env);
   for (const whatsapp of ["+55 11 98765-4321", "1133334444"]) {
-    const r = await postJson(env, "/api/inscricoes",
+    const r = await postJsonApp(env, "/api/inscricoes",
       { nome: "Outra Pessoa", whatsapp, evento_id: kids.id });
     assert.equal(r.status, 201, whatsapp);
     assert.equal((await r.json()).fotos, 0);
@@ -821,7 +830,7 @@ test("inscrição inválida é recusada (WhatsApp, nome, evento, fotos demais)",
       fotos: [fotoDe("a"), fotoDe("b"), fotoDe("c"), fotoDe("d")] },
     { ...INSCRICAO, evento_id: evento.id, fotos: ["não-é-foto"] },
   ]) {
-    assert.equal((await postJson(env, "/api/inscricoes", dados)).status, 422,
+    assert.equal((await postJsonApp(env, "/api/inscricoes", dados)).status, 422,
       JSON.stringify(dados).slice(0, 80));
   }
   const lista = await (await chamar(env, "/api/admin/inscricoes",
@@ -840,7 +849,7 @@ test("gerenciar eventos: Geral adiciona, renomeia e desativa; some do combo e re
   assert.equal((await postJson(env, "/api/admin/eventos",
     { nome: "retiro de jovens" }, admin)).status, 422);
   // Inscrição antes de desativar fica guardada com o nome da época
-  assert.equal((await postJson(env, "/api/inscricoes",
+  assert.equal((await postJsonApp(env, "/api/inscricoes",
     { nome: "Pessoa Teste", whatsapp: "11999998888", evento_id: novoId })).status, 201);
   const patch = (dados, headers = admin) => chamar(env,
     `/api/admin/eventos/${novoId}`, { method: "PATCH",
@@ -850,7 +859,7 @@ test("gerenciar eventos: Geral adiciona, renomeia e desativa; some do combo e re
   assert.equal((await patch({ ativo: false })).status, 200);
   assert.ok(!(await eventosPublicos(env)).some((e) => e.id === novoId));
   // Evento inativo recusa inscrição nova
-  assert.equal((await postJson(env, "/api/inscricoes",
+  assert.equal((await postJsonApp(env, "/api/inscricoes",
     { nome: "Pessoa Teste", whatsapp: "11999998888", evento_id: novoId })).status, 422);
   // Inscrição antiga continua listada; admin vê o evento desativado
   const lista = await (await chamar(env, "/api/admin/inscricoes",
@@ -871,7 +880,7 @@ test("gerenciar eventos: Geral adiciona, renomeia e desativa; some do combo e re
 test("inscrições: Mídias é 403 (lista, foto, CSV, eventos); sem sessão é 401", async () => {
   const env = ambiente();
   const [evento] = await eventosPublicos(env);
-  await postJson(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
+  await postJsonApp(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
   const [inscricao] = await (await chamar(env, "/api/admin/inscricoes",
     { headers: admin })).json();
   const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
@@ -885,3 +894,291 @@ test("inscrições: Mídias é 403 (lista, foto, CSV, eventos); sem sessão é 4
   assert.equal((await postJson(env, "/api/admin/eventos",
     { nome: "Evento da Cleide" }, secretaria)).status, 403);
 });
+
+// ---------- gestão de usuários (versão 25) ----------
+const NOVO_USUARIO = { nome: "Maria Teste", email: "Maria@Exemplo.com",
+  whatsapp: "(11) 99999-1234", senha: "senha-da-maria",
+  permissoes: ["reembolsos", "inscricoes"] };
+const criarUsuario = (env, dados = NOVO_USUARIO, headers = admin) =>
+  postJson(env, "/api/admin/usuarios", dados, headers);
+
+test("master cria usuário; login por e-mail+senha entra só nas áreas marcadas", async () => {
+  const env = ambiente();
+  const criado = await criarUsuario(env);
+  assert.equal(criado.status, 201);
+  const { usuario } = await criado.json();
+  assert.equal(usuario.email, "maria@exemplo.com"); // guardado em minúsculas
+  assert.equal(usuario.whatsapp, "5511999991234");
+  assert.deepEqual(usuario.permissoes, ["reembolsos", "inscricoes"]);
+  assert.equal(usuario.ativo, true);
+  // Hash/salt nunca vazam na API
+  assert.ok(!("senha_hash" in usuario) && !("senha_salt" in usuario) && !("senha" in usuario));
+  const lista = await (await chamar(env, "/api/admin/usuarios", { headers: admin })).json();
+  assert.equal(lista.length, 1);
+  assert.ok(!JSON.stringify(lista).includes("senha_hash"));
+
+  const sessao = await login(env, "MARIA@exemplo.com", "senha-da-maria");
+  assert.equal(sessao.status, 200);
+  assert.equal(sessao.corpo.nome, "Maria Teste");
+  assert.deepEqual(sessao.corpo.acessos, ["reembolsos", "inscricoes"]);
+  assert.equal((await chamar(env, "/api/admin/reembolsos", { headers: sessao.headers })).status, 200);
+  assert.equal((await chamar(env, "/api/admin/inscricoes", { headers: sessao.headers })).status, 200);
+  // Sem permissão: 403 no servidor, não só aba escondida
+  for (const caminho of ["/api/admin/listas", "/api/admin/eventos",
+                         "/api/admin/front/edicoes", "/api/admin/usuarios",
+                         "/api/admin/prover/fila", "/api/admin/export/frequencia.csv"]) {
+    assert.equal((await chamar(env, caminho, { headers: sessao.headers })).status, 403, caminho);
+  }
+  // Senha errada e e-mail inexistente: 401 genérico
+  assert.equal((await login(env, "maria@exemplo.com", "errada-errada")).status, 401);
+  assert.equal((await login(env, "ninguem@exemplo.com", "senha-da-maria")).status, 401);
+});
+
+test("usuários: validações (e-mail duplicado/inválido, senha curta, sem permissão, WhatsApp)", async () => {
+  const env = ambiente();
+  assert.equal((await criarUsuario(env)).status, 201);
+  assert.equal((await criarUsuario(env)).status, 422); // e-mail duplicado
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, email: "outra@exemplo.com", senha: "curta" })).status, 422);
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, email: "sem-arroba", senha: "senha-longa" })).status, 422);
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, email: "outra@exemplo.com", permissoes: [] })).status, 422);
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, email: "outra@exemplo.com", whatsapp: "123" })).status, 422);
+  // Permissão desconhecida é ignorada; sobrando nenhuma, recusa
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, email: "outra@exemplo.com", permissoes: ["tudo"] })).status, 422);
+});
+
+test("master edita permissões, troca senha e desativa (desativado não entra, sessão cai)", async () => {
+  const env = ambiente();
+  const { usuario } = await (await criarUsuario(env)).json();
+  const patch = (dados) => chamar(env, `/api/admin/usuarios/${usuario.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json", ...admin },
+    body: JSON.stringify(dados) });
+  // Ganha NO FRONT, perde inscrições — vale na hora, mesmo com sessão aberta
+  const antes = await login(env, "maria@exemplo.com", "senha-da-maria");
+  assert.equal((await patch({ permissoes: ["reembolsos", "no_front"] })).status, 200);
+  assert.equal((await chamar(env, "/api/admin/inscricoes", { headers: antes.headers })).status, 403);
+  assert.equal((await chamar(env, "/api/admin/front/edicoes", { headers: antes.headers })).status, 200);
+  // Troca de senha: antiga morre, nova entra
+  assert.equal((await postJson(env, `/api/admin/usuarios/${usuario.id}/senha`,
+    { senha: "nova-senha-123" }, admin)).status, 200);
+  assert.equal((await login(env, "maria@exemplo.com", "senha-da-maria")).status, 401);
+  const depois = await login(env, "maria@exemplo.com", "nova-senha-123");
+  assert.equal(depois.status, 200);
+  // Desativar: não entra de novo e a sessão aberta cai
+  assert.equal((await patch({ ativo: false })).status, 200);
+  assert.equal((await login(env, "maria@exemplo.com", "nova-senha-123")).status, 401);
+  assert.equal((await chamar(env, "/api/admin/reembolsos", { headers: depois.headers })).status, 401);
+  // Reativar volta a entrar
+  assert.equal((await patch({ ativo: true })).status, 200);
+  assert.equal((await login(env, "maria@exemplo.com", "nova-senha-123")).status, 200);
+});
+
+test("gestão de usuários: só master concede 'usuarios'; legado cleide/sidao segue entrando", async () => {
+  const env = ambiente();
+  // Legado continua funcionando na virada
+  assert.equal((await login(env, "cleide", SENHA_SECRETARIA)).status, 200);
+  assert.equal((await login(env, "sidao", SENHA_MIDIAS)).status, 200);
+  // Cleide (legado) não gerencia usuários
+  const cleide = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  assert.equal((await criarUsuario(env, NOVO_USUARIO, cleide)).status, 403);
+  assert.equal((await chamar(env, "/api/admin/usuarios")).status, 401);
+  // Master concede gestão a uma usuária; ela cria outros, mas NÃO concede
+  // 'usuarios' nem edita quem tem gestão — isso é só do master.
+  const { usuario: gestora } = await (await criarUsuario(env,
+    { ...NOVO_USUARIO, permissoes: ["usuarios", "reembolsos"] })).json();
+  const sessaoGestora = await login(env, "maria@exemplo.com", "senha-da-maria");
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, nome: "João Teste", email: "joao@exemplo.com" },
+    sessaoGestora.headers)).status, 201);
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, nome: "Ana Teste", email: "ana@exemplo.com",
+      permissoes: ["usuarios"] }, sessaoGestora.headers)).status, 403);
+  const editarGestora = await chamar(env, `/api/admin/usuarios/${gestora.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...sessaoGestora.headers },
+    body: JSON.stringify({ nome: "Maria Mudada" }) });
+  assert.equal(editarGestora.status, 403);
+  // Master segue entrando pelo secret, independente do banco
+  assert.equal((await login(env, "andre", SENHA)).status, 200);
+});
+
+// ---------- dois endereços, um sistema (versão 26) ----------
+test("modo pelo hostname: liderança × aplicativo; desconhecido é seguro e aceita ?app=", () => {
+  assert.equal(modoDoEndereco("lideranca.familiapenha.com.br"), "lideranca");
+  assert.equal(modoDoEndereco("aplicativo.familiapenha.com.br"), "aplicativo");
+  // Parâmetro NÃO vira o modo nos domínios de produção
+  assert.equal(modoDoEndereco("aplicativo.familiapenha.com.br", "?app=lideranca"), "aplicativo");
+  assert.equal(modoDoEndereco("lideranca.familiapenha.com.br", "?app=aplicativo"), "lideranca");
+  // Localhost/preview: seguro (membros) por padrão, ?app= para testar
+  assert.equal(modoDoEndereco("localhost"), "aplicativo");
+  assert.equal(modoDoEndereco("localhost", "?app=lideranca"), "lideranca");
+  assert.equal(modoDoEndereco("lideran-a-site.exemplo.workers.dev"), "aplicativo");
+  assert.equal(apiPermitidaNoModo("aplicativo", "/api/inscricoes"), true);
+  assert.equal(apiPermitidaNoModo("aplicativo", "/api/front/edicoes"), false);
+  assert.equal(apiPermitidaNoModo("aplicativo", "/api/admin/reembolsos"), false);
+  assert.equal(apiPermitidaNoModo("lideranca", "/api/reembolsos"), true);
+  assert.equal(apiPermitidaNoModo("lideranca", "/api/inscricoes"), false);
+});
+
+test("admin fora do aplicativo: /admin.html e /api/admin/* são 404 sem revelar o outro link", async () => {
+  const env = ambiente();
+  const pagina = await chamarApp(env, "/admin.html");
+  assert.equal(pagina.status, 404);
+  const texto = await pagina.text();
+  assert.ok(texto.includes("Página não encontrada"));
+  assert.ok(!texto.includes("lideranca.familiapenha.com.br"));
+  assert.equal((await chamarApp(env, "/api/admin/reembolsos", { headers: admin })).status, 404);
+  assert.equal((await postJsonApp(env, "/api/admin/login",
+    { usuario: "andre", senha: SENHA })).status, 404);
+  // No endereço da liderança o admin segue normal
+  assert.equal((await chamar(env, "/api/admin/reembolsos", { headers: admin })).status, 200);
+});
+
+test("APIs públicas segregadas: membros só inscrição; liderança sem inscrição pública", async () => {
+  const env = ambiente();
+  // Membros: eventos + inscrição gravando no mesmo banco/admin
+  const [evento] = await eventosPublicos(env);
+  assert.equal((await postJsonApp(env, "/api/inscricoes",
+    { ...INSCRICAO, evento_id: evento.id })).status, 201);
+  const lista = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: admin })).json();
+  assert.equal(lista.length, 1);
+  // Membros não alcançam reembolso/frequência/NO FRONT/listas
+  assert.equal((await postJsonApp(env, "/api/reembolsos", REEMBOLSO)).status, 404);
+  assert.equal((await chamarApp(env, "/api/front/edicoes")).status, 404);
+  assert.equal((await chamarApp(env, "/api/listas")).status, 404);
+  // Liderança não tem inscrição pública (saiu do menu e da API)
+  assert.equal((await chamar(env, "/api/eventos")).status, 404);
+  assert.equal((await postJson(env, "/api/inscricoes",
+    { ...INSCRICAO, evento_id: evento.id })).status, 404);
+  // Health diz versão e modo de cada endereço
+  const saudeApp = await (await chamarApp(env, "/health")).json();
+  assert.deepEqual([saudeApp.versao, saudeApp.modo], [27, "aplicativo"]);
+  const saudeLid = await (await chamar(env, "/health")).json();
+  assert.deepEqual([saudeLid.versao, saudeLid.modo], [27, "lideranca"]);
+});
+
+// ---------- ministérios: organograma do governo (versão 27) ----------
+test("organograma: seed com governo nomeado e ministérios da lista, sem líder ainda", async () => {
+  const env = ambiente();
+  const caixas = await (await chamar(env, "/api/admin/ministerios",
+    { headers: admin })).json();
+  const governo = caixas.filter((c) => c.tipo === "governo");
+  assert.deepEqual(governo.map((c) => [c.nome, c.detalhe]), [
+    ["Pr. Sidão", "Presidente"],
+    ["Valério", "Vice-presidente"],
+    ["André Leal", "Tesoureiro"],
+  ]);
+  assert.equal(caixas.filter((c) => c.tipo === "pastor").length, 0);
+  const ministerios = caixas.filter((c) => c.tipo === "ministerio");
+  assert.equal(ministerios.length, 13);
+  assert.ok(ministerios.some((c) => c.nome === "Casais" && c.icone && c.cor));
+  assert.ok(ministerios.every((c) => c.lider === "" && c.co_lider === ""));
+  // Governo vem primeiro na listagem (hierarquia)
+  assert.equal(caixas[0].tipo, "governo");
+});
+
+test("organograma: permissão 'ministerios' — governo entra, legado cleide/sidao é 403", async () => {
+  const env = ambiente();
+  // André cria o acesso do Sidney já com a caixinha Ministérios marcada
+  const { usuario } = await (await criarUsuario(env,
+    { nome: "Sidney Teste", email: "sidney@exemplo.com",
+      whatsapp: "(11) 99999-0000", senha: "senha-do-sidney",
+      permissoes: ["ministerios", "no_front"] })).json();
+  assert.deepEqual(usuario.permissoes, ["ministerios", "no_front"]);
+  const sidney = await login(env, "sidney@exemplo.com", "senha-do-sidney");
+  assert.equal(sidney.status, 200);
+  assert.ok(sidney.corpo.acessos.includes("ministerios"));
+  assert.equal((await chamar(env, "/api/admin/ministerios",
+    { headers: sidney.headers })).status, 200);
+  // Legado NÃO ganha ministerios automaticamente; sem sessão é 401
+  for (const [usuarioLegado, senha] of [["cleide", SENHA_SECRETARIA],
+                                        ["sidao", SENHA_MIDIAS]]) {
+    const legado = (await login(env, usuarioLegado, senha)).headers;
+    assert.equal((await chamar(env, "/api/admin/ministerios",
+      { headers: legado })).status, 403, usuarioLegado);
+  }
+  assert.equal((await chamar(env, "/api/admin/ministerios")).status, 401);
+  // Usuário comum (sem a caixinha) também é 403
+  await criarUsuario(env);
+  const maria = (await login(env, "maria@exemplo.com", "senha-da-maria")).headers;
+  assert.equal((await chamar(env, "/api/admin/ministerios",
+    { headers: maria })).status, 403);
+  // Só o master concede 'ministerios': gestora sem ser master não consegue
+  const { usuario: gestora } = await (await criarUsuario(env,
+    { ...NOVO_USUARIO, nome: "Gestora Teste", email: "gestora@exemplo.com",
+      permissoes: ["usuarios"] })).json();
+  const sessaoGestora = (await login(env, "gestora@exemplo.com",
+    "senha-da-maria")).headers;
+  assert.equal((await criarUsuario(env,
+    { ...NOVO_USUARIO, nome: "Outro Teste", email: "outro@exemplo.com",
+      permissoes: ["ministerios"] }, sessaoGestora)).status, 403);
+  assert.ok(gestora.id);
+});
+
+test("organograma: CRUD de caixinha, reordenar e governo protegido", async () => {
+  const env = ambiente();
+  const listar = async () => (await chamar(env, "/api/admin/ministerios",
+    { headers: admin })).json();
+  // Criar pastor e ministério novo (vai para o fim do nível)
+  const pastor = await postJson(env, "/api/admin/ministerios",
+    { tipo: "pastor", nome: "Pr. Exemplo", detalhe: "Pastor auxiliar",
+      cor: "#7e22ce", icone: "✝️", lider: "Pr. Exemplo" }, admin);
+  assert.equal(pastor.status, 201);
+  const caixaPastor = (await pastor.json()).caixa;
+  assert.equal(caixaPastor.ordem, 1);
+  const novo = await postJson(env, "/api/admin/ministerios",
+    { tipo: "ministerio", nome: "Infantil", cor: "#db2777", icone: "👶",
+      lider: "Líder Teste", co_lider: "Co Teste" }, admin);
+  assert.equal(novo.status, 201);
+  const infantil = (await novo.json()).caixa;
+  assert.equal(infantil.ordem, 14);
+  // Validações: governo novo, nome repetido, cor fora da paleta, sem nome
+  for (const dados of [
+    { tipo: "governo", nome: "Outro Governo" },
+    { tipo: "ministerio", nome: "casais" },
+    { tipo: "ministerio", nome: "Novo", cor: "#000000" },
+    { tipo: "ministerio", nome: "" },
+    { tipo: "outro", nome: "Novo" },
+  ]) {
+    assert.equal((await postJson(env, "/api/admin/ministerios", dados, admin)).status,
+      422, JSON.stringify(dados));
+  }
+  // Editar: preencher líder/co-líder de um ministério do seed
+  const casais = (await listar()).find((c) => c.nome === "Casais");
+  const editado = await chamar(env, `/api/admin/ministerios/${casais.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json", ...admin },
+    body: JSON.stringify({ lider: "Casal Líder", co_lider: "Casal Co",
+      cor: "#0f766e", icone: "💞" }) });
+  assert.equal(editado.status, 200);
+  const caixaEditada = (await editado.json()).caixa;
+  assert.deepEqual([caixaEditada.lider, caixaEditada.co_lider, caixaEditada.cor],
+    ["Casal Líder", "Casal Co", "#0f766e"]);
+  // Reordenar o nível ministérios: Infantil vai para a frente
+  const ids = (await listar()).filter((c) => c.tipo === "ministerio")
+    .map((c) => c.id);
+  const novaOrdem = [infantil.id, ...ids.filter((id) => id !== infantil.id)];
+  const reordenado = await postJson(env, "/api/admin/ministerios/reordenar",
+    { ids: novaOrdem }, admin);
+  assert.equal(reordenado.status, 200);
+  const depois = (await listar()).filter((c) => c.tipo === "ministerio");
+  assert.equal(depois[0].nome, "Infantil");
+  assert.equal(depois[0].ordem, 1);
+  // Misturar níveis na reordenação é recusado
+  const governo = (await listar()).find((c) => c.tipo === "governo");
+  assert.equal((await postJson(env, "/api/admin/ministerios/reordenar",
+    { ids: [governo.id, infantil.id] }, admin)).status, 422);
+  // Remover pastor/ministério funciona; governo é protegido
+  assert.equal((await chamar(env, `/api/admin/ministerios/${caixaPastor.id}`,
+    { method: "DELETE", headers: admin })).status, 200);
+  assert.equal((await chamar(env, `/api/admin/ministerios/${governo.id}`,
+    { method: "DELETE", headers: admin })).status, 422);
+  assert.equal((await chamar(env, "/api/admin/ministerios/9999",
+    { method: "DELETE", headers: admin })).status, 404);
+  assert.ok(!(await listar()).some((c) => c.id === caixaPastor.id));
+});
+
