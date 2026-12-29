@@ -240,11 +240,56 @@
   article img.comprovante { width: 100%; max-height: 520px; object-fit: contain;
        border-radius: 12px; background: var(--fundo); margin-top: 12px; cursor: zoom-in;
        border: 1px solid var(--borda); }
+  .galeria-comprovante { display: grid; gap: 12px; margin-top: 12px;
+       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .galeria-comprovante figure { margin: 0; }
+  .galeria-comprovante img.comprovante { margin-top: 0; max-height: 420px; }
+  .galeria-comprovante figcaption { color: var(--cinza); font-size: 13px;
+       text-align: center; margin-top: 5px; }
   .dica-ampliar { color: var(--cinza); font-size: 13px; margin: 6px 0 0; text-align: center; }
   .vazio { text-align: center; color: var(--cinza); padding: 44px 24px; font-size: 16.5px; }
   @media (max-width: 720px) {
        main { padding: 20px 16px 44px; } .topo-interno { padding: 10px 16px; gap: 12px; }
        .marca p { display: none; } .marca img { width: 128px; } }
+
+  /* ---------- inscrições de eventos (v24) ---------- */
+  #inscricoes { background: var(--cartao); border: 1px solid var(--borda);
+       border-radius: 16px; box-shadow: var(--sombra); overflow: hidden; }
+  .insc-cabeca, .insc-resumo { display: grid; align-items: center; gap: 16px;
+       grid-template-columns: minmax(200px, 1.2fr) 190px minmax(200px, 1fr) 150px 190px 34px;
+       padding: 0 18px; }
+  .insc-cabeca { min-height: 42px; background: var(--fundo); color: var(--cinza);
+       font-size: 12px; font-weight: 700; text-transform: uppercase;
+       letter-spacing: .06em; border-bottom: 1.5px solid var(--borda); }
+  .insc-resumo { min-height: 52px; padding-top: 4px; padding-bottom: 4px; cursor: pointer; }
+  .insc-resumo:hover { background: #f6f5f0; }
+  .insc-resumo .nome { font-size: 15.5px; font-weight: 600; min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .insc-resumo .whats { font-size: 14.5px; white-space: nowrap; }
+  .insc-resumo .whats a { color: var(--verde); font-weight: 600; text-decoration: none; }
+  .insc-resumo .whats a:hover { text-decoration: underline; }
+  .insc-resumo .evento { font-size: 14.5px; min-width: 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .insc-resumo .data { font-size: 14.5px; color: var(--cinza); white-space: nowrap; }
+  .badge.comprovante { background: #e2f4e8; color: #0d5c2a; }
+  .badge.sem-comprovante { background: #efeee9; color: #55534b; }
+  .insc-detalhe { padding: 4px 18px 18px; }
+  @media (max-width: 900px) {
+       .insc-cabeca, .insc-resumo { grid-template-columns: 1fr 170px 30px; }
+       .insc-cabeca .col-evento, .insc-cabeca .col-data, .insc-cabeca .col-comp,
+       .insc-resumo .evento, .insc-resumo .data, .insc-resumo .badge { display: none; } }
+  /* gerenciar eventos na aba Listas */
+  .evento-novo { display: flex; gap: 10px; margin-top: 14px; }
+  .evento-novo input { flex: 1 1 auto; }
+  .evento-novo button { margin-top: 0 !important; flex: none; }
+  .evento-linha { display: flex; align-items: center; gap: 10px; margin-top: 10px;
+       padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px;
+       background: var(--fundo); flex-wrap: wrap; }
+  .evento-linha input { flex: 1 1 220px; width: auto; background: #fff; }
+  .evento-linha .badge.ativo { background: #e2f4e8; color: #0d5c2a; }
+  .evento-linha .badge.inativo { background: #efeee9; color: #55534b; }
+  .evento-linha .qtd { color: var(--cinza); font-size: 13.5px; white-space: nowrap; }
+  .evento-linha button { min-height: 44px; padding: 8px 16px; }
 
   /* ---------- edição inline ---------- */
   .form-editar { margin-top: 18px; border-top: 1.5px solid var(--borda); padding-top: 6px; }
@@ -297,12 +342,14 @@
       <div class="divisor" aria-hidden="true"></div>
       <div>
         <h1>Painel da Liderança</h1>
-        <p>Reembolsos · Listas · NO FRONT</p>
+        <p>Reembolsos · Inscrições · Listas · NO FRONT</p>
       </div>
     </div>
     <nav class="abas" id="abas" hidden role="tablist" aria-label="Seções do painel">
       <button type="button" role="tab" id="aba-reembolsos" aria-controls="secao-reembolsos"
               aria-selected="false" hidden>Reembolsos</button>
+      <button type="button" role="tab" id="aba-inscricoes" aria-controls="secao-inscricoes"
+              aria-selected="false" hidden>Inscrições</button>
       <button type="button" role="tab" id="aba-listas" aria-controls="secao-listas"
               aria-selected="false" hidden>Listas</button>
       <button type="button" role="tab" id="aba-front" aria-controls="secao-front"
@@ -378,6 +425,32 @@
       <div id="reembolsos"></div>
     </section>
 
+
+    <section id="secao-inscricoes" role="tabpanel" aria-labelledby="aba-inscricoes" hidden>
+      <div class="secao-cabeca">
+        <h2>Inscrições de eventos</h2>
+        <span class="contagem" id="contagem-inscricoes"></span>
+        <div class="secao-acoes">
+          <button type="button" class="claro" id="exportInscricoes">Exportar inscrições (CSV)</button>
+        </div>
+      </div>
+      <div class="ferramentas">
+        <div class="busca">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#5c5c58" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="busca-inscricoes" placeholder="Buscar por nome, WhatsApp ou evento…"
+                 aria-label="Buscar inscrições">
+        </div>
+        <label class="filtro"><span>Evento</span>
+          <select id="filtro-evento" aria-label="Filtrar por evento">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <button type="button" class="claro limpar" id="limpar-filtros-inscricoes">Limpar filtros</button>
+        <span class="mostrando" id="mostrando-inscricoes" role="status"></span>
+      </div>
+      <div id="inscricoes"></div>
+    </section>
+
     <section id="secao-listas" role="tabpanel" aria-labelledby="aba-listas" hidden>
       <div class="secao-cabeca"><h2>Listas do formulário</h2></div>
       <div class="duas-colunas">
@@ -395,6 +468,17 @@
         </div>
       </div>
       <button type="button" id="salvarListas" style="margin-top:18px">Salvar listas</button>
+      <div class="painel" style="margin-top:18px">
+        <h3>Eventos (inscrição no app)</h3>
+        <p class="sub">São as opções do combo “Evento” no formulário público.
+          Desativar tira o evento do combo sem apagar as inscrições antigas.</p>
+        <div class="evento-novo">
+          <input type="text" id="novo-evento" maxlength="120"
+                 placeholder="Nome do novo evento" aria-label="Nome do novo evento">
+          <button type="button" id="adicionar-evento">Adicionar evento</button>
+        </div>
+        <div id="eventos-admin"></div>
+      </div>
     </section>
 
     <section id="secao-front" role="tabpanel" aria-labelledby="aba-front" hidden>
@@ -427,7 +511,7 @@
   </div>
 </main>
 <footer>
-  <span>Família Penha · Painel da Liderança · versão 22</span>
+  <span>Família Penha · Painel da Liderança · versão 24</span>
   <span class="faixa" aria-hidden="true"></span>
 </footer>
 <div id="aviso" role="alert"></div>
@@ -481,7 +565,8 @@
   // Abas de verdade (v20): clicar numa seção mostra SÓ ela. A trava de
   // acesso é no servidor; aqui a tela só oferece as abas do perfil e abre
   // na primeira delas (Secretária: Reembolsos; Mídias: NO FRONT).
-  const ABAS = ['reembolsos', 'listas', 'front'];
+  // Inscrições (v24): Geral e Secretária; gerenciar eventos é do Geral.
+  const ABAS = ['reembolsos', 'inscricoes', 'listas', 'front'];
   let acessosAtual = [];
   let abaAtual = null;
   function mostrarAba(nome) {
@@ -513,10 +598,11 @@
       const listas = await api('/api/admin/listas');
       $('ministerios').value = listas.ministerios.join('\n');
       $('tipos').value = listas.tipos.join('\n');
+      await carregarEventosAdmin();
     }
     if (pode('front')) await carregarEdicoes();
-    if (!pode('reembolsos')) return;
-    await carregarReembolsos();
+    if (pode('inscricoes')) await carregarInscricoes();
+    if (pode('reembolsos')) await carregarReembolsos();
   }
 
   const dataHora = iso => iso
@@ -648,16 +734,21 @@
     if (e.key === 'Escape' && !$('ampliacao').hidden) fecharAmpliacao();
   });
 
-  // Comprovante recolhido: a foto só carrega/abre ao clicar em
-  // "Ver comprovante"; clicar de novo recolhe.
-  function blocoComprovante(r) {
+  // Comprovante recolhido: as fotos só carregam ao clicar em
+  // "Ver comprovante(s)"; clicar de novo recolhe. Nota grande pode vir
+  // em várias fotos (versão 24) — galeria simples, cada uma amplia em
+  // tela cheia ao clicar. Reembolso antigo, com 1 foto, igual a antes.
+  function blocoComprovante(r, prefixo = 'comprovante') {
+    const urls = (r.foto_urls && r.foto_urls.length) ? r.foto_urls : [r.foto_url];
+    const rotulo = urls.length > 1
+      ? `Ver comprovantes (${urls.length} fotos)` : 'Ver comprovante';
     const caixa = document.createElement('div');
     const botao = document.createElement('button');
     botao.type = 'button';
     botao.className = 'ver-comprovante';
-    botao.textContent = 'Ver comprovante';
+    botao.textContent = rotulo;
     botao.setAttribute('aria-expanded', 'false');
-    const areaId = `comprovante-${r.id}`;
+    const areaId = `${prefixo}-${r.id}`;
     botao.setAttribute('aria-controls', areaId);
     const area = document.createElement('div');
     area.id = areaId;
@@ -665,19 +756,38 @@
     botao.onclick = () => {
       const abrir = area.hidden;
       if (abrir && !area.firstChild) {
-        const img = document.createElement('img');
-        img.className = 'comprovante';
-        img.src = r.foto_url; img.alt = 'Foto do comprovante'; img.loading = 'lazy';
-        img.title = 'Clique para ampliar';
-        img.onclick = () => abrirAmpliacao(r.foto_url);
+        const galeria = document.createElement('div');
+        galeria.className = 'galeria-comprovante';
+        urls.forEach((url, i) => {
+          const figura = document.createElement('figure');
+          const img = document.createElement('img');
+          img.className = 'comprovante';
+          img.src = url;
+          img.alt = urls.length > 1
+            ? `Foto ${i + 1} de ${urls.length} do comprovante`
+            : 'Foto do comprovante';
+          img.loading = 'lazy';
+          img.title = 'Clique para ampliar';
+          img.onclick = () => abrirAmpliacao(url);
+          figura.append(img);
+          if (urls.length > 1) {
+            const legenda = document.createElement('figcaption');
+            legenda.textContent = `Foto ${i + 1} de ${urls.length}`;
+            figura.append(legenda);
+          }
+          galeria.append(figura);
+        });
         const dica = document.createElement('p');
         dica.className = 'dica-ampliar';
-        dica.textContent = 'Clique na foto para ampliar.';
-        area.append(img, dica);
+        dica.textContent = urls.length > 1
+          ? 'Clique numa foto para ampliar.' : 'Clique na foto para ampliar.';
+        area.append(galeria, dica);
       }
       area.hidden = !abrir;
       botao.setAttribute('aria-expanded', String(abrir));
-      botao.textContent = abrir ? 'Ocultar comprovante' : 'Ver comprovante';
+      botao.textContent = abrir
+        ? (urls.length > 1 ? 'Ocultar comprovantes' : 'Ocultar comprovante')
+        : rotulo;
     };
     caixa.append(botao, area);
     return caixa;
@@ -1240,7 +1350,9 @@
        'Observações', 'Responsável', 'Foto', 'Chave PIX',
        'PROVER (status)', 'PROVER (enviado em)', 'PROVER (referência)'],
       ...visiveisAtual.map(r => [r.enviado_em, r.data_despesa, r.ministerio, r.tipo,
-        Number(r.valor), r.observacoes, r.responsavel, r.foto_chave, r.chave_pix,
+        Number(r.valor), r.observacoes, r.responsavel,
+        (r.fotos_chaves && r.fotos_chaves.length ? r.fotos_chaves : [r.foto_chave]).join(' | '),
+        r.chave_pix,
         (r.prover || {}).status || 'pendente', (r.prover || {}).enviado_em || '',
         (r.prover || {}).referencia || '']),
     ];
@@ -1264,6 +1376,240 @@
   $('limpar-filtros').onclick = limparFiltros;
   $('exportReembolsos').onclick = exportarCsvFiltrado;
 
+
+  // ---------- inscrições de eventos (v24) ----------
+  let todasInscricoes = [];
+  let inscricoesVisiveis = [];
+  const inscricoesExpandidas = new Set();
+  const whatsappBr = digitos => {
+    const d = String(digitos || '').replace(/\D/g, '').replace(/^55/, '');
+    return d.length === 11
+      ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+      : d.length === 10
+        ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+        : digitos;
+  };
+
+  function linhaInscricao(r) {
+    const a = document.createElement('article');
+    const resumo = document.createElement('div');
+    resumo.className = 'insc-resumo';
+    const detalheId = `detalhe-inscricao-${r.id}`;
+    const nome = document.createElement('span');
+    nome.className = 'nome';
+    nome.textContent = r.nome;
+    nome.title = r.nome;
+    const whats = document.createElement('span');
+    whats.className = 'whats';
+    const link = document.createElement('a');
+    link.href = r.whatsapp_url || ('https://wa.me/' + r.whatsapp);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = whatsappBr(r.whatsapp);
+    link.title = 'Chamar no WhatsApp';
+    whats.append(link);
+    const evento = document.createElement('span');
+    evento.className = 'evento';
+    evento.textContent = r.evento_nome;
+    evento.title = r.evento_nome;
+    const data = document.createElement('span');
+    data.className = 'data';
+    data.textContent = dataBr(String(r.enviado_em || '').slice(0, 10));
+    data.title = 'Data da inscrição';
+    const nFotos = (r.foto_urls || []).length;
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (nFotos ? 'comprovante' : 'sem-comprovante');
+    badge.textContent = nFotos
+      ? `Comprovante (${nFotos} foto${nFotos > 1 ? 's' : ''})`
+      : 'Sem comprovante';
+    const seta = document.createElement('button');
+    seta.type = 'button';
+    seta.className = 'seta';
+    seta.setAttribute('aria-controls', detalheId);
+    seta.setAttribute('aria-label', `Detalhes da inscrição de ${r.nome}`);
+    seta.textContent = '▾';
+    resumo.append(nome, whats, evento, data, badge, seta);
+
+    const detalheCaixa = document.createElement('div');
+    detalheCaixa.className = 'insc-detalhe';
+    detalheCaixa.id = detalheId;
+    const datas = document.createElement('p');
+    datas.className = 'detalhe-datas';
+    datas.textContent = `Inscrito em ${dataHora(r.enviado_em)} · ${r.evento_nome}`;
+    detalheCaixa.append(datas);
+    if (r.observacoes) {
+      const obs = document.createElement('p');
+      obs.className = 'obs';
+      obs.textContent = r.observacoes;
+      detalheCaixa.append(obs);
+    }
+    if (nFotos) detalheCaixa.append(blocoComprovante(r, 'comprovante-inscricao'));
+    else {
+      const sem = document.createElement('p');
+      sem.className = 'obs';
+      sem.textContent = 'Sem comprovante do Pix anexado.';
+      detalheCaixa.append(sem);
+    }
+    const aplicarAberta = aberta => {
+      detalheCaixa.hidden = !aberta;
+      a.classList.toggle('aberta', aberta);
+      seta.setAttribute('aria-expanded', String(aberta));
+      if (aberta) inscricoesExpandidas.add(r.id);
+      else inscricoesExpandidas.delete(r.id);
+    };
+    aplicarAberta(inscricoesExpandidas.has(r.id));
+    resumo.onclick = e => {
+      if (e.target.closest('a')) return; // link do WhatsApp não abre/fecha
+      aplicarAberta(detalheCaixa.hidden);
+    };
+    a.append(resumo, detalheCaixa);
+    return a;
+  }
+
+  function renderizarInscricoes() {
+    preencherFiltro('filtro-evento',
+      [...new Set(todasInscricoes.map(r => r.evento_nome))]
+        .sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    const termo = $('busca-inscricoes').value.trim().toLowerCase();
+    const termoDigitos = termo.replace(/\D/g, '');
+    const evento = $('filtro-evento').value;
+    const visiveis = todasInscricoes.filter(r => {
+      if (evento && r.evento_nome !== evento) return false;
+      if (!termo) return true;
+      const textoBusca = [r.nome, r.evento_nome, r.observacoes]
+        .join(' ').toLowerCase();
+      return textoBusca.includes(termo) ||
+        (termoDigitos && String(r.whatsapp).includes(termoDigitos));
+    });
+    inscricoesVisiveis = visiveis;
+    $('contagem-inscricoes').textContent = todasInscricoes.length === 1
+      ? '1 inscrição' : `${todasInscricoes.length} inscrições`;
+    $('mostrando-inscricoes').textContent = todasInscricoes.length
+      ? `${visiveis.length} de ${todasInscricoes.length}` : '';
+    if (!visiveis.length) {
+      const vazio = document.createElement('div');
+      vazio.className = 'vazio';
+      vazio.textContent = todasInscricoes.length
+        ? 'Nenhuma inscrição bate com esses filtros.'
+        : 'Nenhuma inscrição ainda. Quando alguém se inscrever pelo app, aparece aqui.';
+      $('inscricoes').replaceChildren(vazio);
+      return;
+    }
+    const cabeca = document.createElement('div');
+    cabeca.className = 'insc-cabeca';
+    for (const [texto, classe] of [['Nome', ''], ['WhatsApp', ''],
+        ['Evento', 'col-evento'], ['Inscrição', 'col-data'],
+        ['Comprovante', 'col-comp'], ['', '']]) {
+      const span = document.createElement('span');
+      span.className = classe;
+      span.textContent = texto;
+      cabeca.append(span);
+    }
+    $('inscricoes').replaceChildren(cabeca, ...visiveis.map(linhaInscricao));
+  }
+
+  async function carregarInscricoes() {
+    todasInscricoes = await api('/api/admin/inscricoes');
+    renderizarInscricoes();
+  }
+  $('busca-inscricoes').addEventListener('input', renderizarInscricoes);
+  $('filtro-evento').addEventListener('change', renderizarInscricoes);
+  $('limpar-filtros-inscricoes').onclick = () => {
+    $('busca-inscricoes').value = '';
+    $('filtro-evento').value = '';
+    renderizarInscricoes();
+  };
+  $('exportInscricoes').onclick = () => {
+    const celula = v => {
+      if (v === null || v === undefined) return '';
+      const texto = String(v);
+      return /[";\n]/.test(texto) ? '"' + texto.replace(/"/g, '""') + '"' : texto;
+    };
+    const linhas = [
+      ['Inscrito em', 'Nome', 'WhatsApp', 'Evento', 'Observações', 'Comprovante'],
+      ...inscricoesVisiveis.map(r => [r.enviado_em, r.nome, r.whatsapp,
+        r.evento_nome, r.observacoes, (r.fotos_chaves || []).join(' | ')]),
+    ];
+    const blob = new Blob(['\uFEFF' + linhas.map(l => l.map(celula).join(';')).join('\r\n') + '\r\n'],
+      { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'inscricoes.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    aviso(`CSV exportado com ${inscricoesVisiveis.length} inscrição(ões) do filtro atual.`, true);
+  };
+
+  // Gerenciar eventos na aba Listas (só Geral; trava no servidor).
+  async function carregarEventosAdmin() {
+    const eventos = await api('/api/admin/eventos');
+    const caixa = $('eventos-admin');
+    if (!eventos.length) {
+      const vazio = document.createElement('p');
+      vazio.className = 'sub';
+      vazio.textContent = 'Nenhum evento cadastrado ainda.';
+      caixa.replaceChildren(vazio);
+      return;
+    }
+    caixa.replaceChildren(...eventos.map(e => {
+      const linha = document.createElement('div');
+      linha.className = 'evento-linha';
+      const nome = document.createElement('input');
+      nome.type = 'text';
+      nome.value = e.nome;
+      nome.maxLength = 120;
+      nome.setAttribute('aria-label', 'Nome do evento ' + e.nome);
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (e.ativo ? 'ativo' : 'inativo');
+      badge.textContent = e.ativo ? 'Ativo no app' : 'Desativado';
+      const qtd = document.createElement('span');
+      qtd.className = 'qtd';
+      qtd.textContent = `${e.inscricoes || 0} inscrição(ões)`;
+      const salvar = document.createElement('button');
+      salvar.type = 'button';
+      salvar.className = 'claro';
+      salvar.textContent = 'Salvar nome';
+      salvar.onclick = async () => {
+        try {
+          await api(`/api/admin/eventos/${e.id}`, { method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome: nome.value }) });
+          aviso('Evento renomeado.', true);
+          await carregarEventosAdmin();
+        } catch (err) { aviso(err.message); }
+      };
+      const alternar = document.createElement('button');
+      alternar.type = 'button';
+      alternar.className = 'claro';
+      alternar.textContent = e.ativo ? 'Desativar' : 'Ativar';
+      alternar.onclick = async () => {
+        try {
+          await api(`/api/admin/eventos/${e.id}`, { method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ativo: !e.ativo }) });
+          aviso(e.ativo
+            ? 'Evento desativado — saiu do combo do app, inscrições antigas ficam.'
+            : 'Evento ativado — já aparece no combo do app.', true);
+          await carregarEventosAdmin();
+        } catch (err) { aviso(err.message); }
+      };
+      linha.append(nome, badge, qtd, salvar, alternar);
+      return linha;
+    }));
+  }
+  $('adicionar-evento').onclick = async () => {
+    const nome = $('novo-evento').value.trim();
+    if (!nome) { aviso('Informe o nome do novo evento.'); return; }
+    try {
+      await api('/api/admin/eventos', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome }) });
+      $('novo-evento').value = '';
+      aviso('Evento adicionado e já ativo no app.', true);
+      await carregarEventosAdmin();
+    } catch (err) { aviso(err.message); }
+  };
+
   // Sair: limpa o cookie no servidor e apaga tudo que estava na tela
   // (reembolsos, Pix, fotos, listas e edições), voltando ao login.
   $('sair').onclick = async () => {
@@ -1281,6 +1627,14 @@
       $(id).value = '';
     $('reembolsos').replaceChildren();
     $('resumo').replaceChildren();
+    todasInscricoes = [];
+    inscricoesVisiveis = [];
+    inscricoesExpandidas.clear();
+    $('busca-inscricoes').value = '';
+    $('filtro-evento').value = '';
+    $('inscricoes').replaceChildren();
+    $('eventos-admin').replaceChildren();
+    $('novo-evento').value = '';
     $('edicoes').replaceChildren();
     $('ministerios').value = '';
     $('tipos').value = '';

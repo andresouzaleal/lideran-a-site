@@ -1,31 +1,32 @@
 # App Família Penha na Cloudflare — `lideranca.familiapenha.com.br`
 
-Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência e
-NO FRONT), no mesmo padrão do curso de casais: código no GitHub, deploy
-automático pela Cloudflare, tudo no plano gratuito.
+Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência,
+NO FRONT e Inscrição de Eventos), no mesmo padrão do curso de casais:
+código no GitHub, deploy automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 17 no ar em `lideranca.familiapenha.com.br`** (Worker
+**Estado: versão 22 no ar em `lideranca.familiapenha.com.br`** (Worker
 `lideran-a-site`, D1 `lideranca-db`, R2 `lideranca-arquivos`; André decidiu
 virar tudo para a Cloudflare, o antigo nunca esteve em produção). A
-**versão 22** (v21 — seleção em lote ao PROVER — com os ajustes do
-André abaixo: caixinha leve, valor menor, colunas ordenáveis e
-checkbox inativa nos já enviados) está construída e testada
-localmente, **aguardando a aprovação do visual pelo André e o
-deploy** — sem migration nova nem secret novo.
+**versão 24** (v23: várias fotos por reembolso; v24: Inscrição de Eventos
++ fotos em modo linha) está construída e testada localmente,
+**aguardando a aprovação do André e o deploy** — tem duas migrations
+novas (`0003_reembolso_fotos.sql` e `0004_eventos_inscricoes.sql`,
+aplicar ANTES do deploy), sem secret novo.
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — mesma tela da v9, rodapé **versão 22** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — mesma tela da v9 + Inscrição de Eventos, rodapé **versão 24** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
-| Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql`) | Planilha "Reembolsos Família Penha" |
+| Banco | D1 `lideranca-db` (`migrations/0001_init.sql` + `0002_prover.sql` + `0003_reembolso_fotos.sql` + `0004_eventos_inscricoes.sql`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
 | Painel admin (3 perfis) | `public/admin.html`, um secret por perfil | Acesso à planilha |
 | Configuração | `cloudflare.config.ts` (cf), `vite.config.ts`, `package.json` | — |
 
 Regras preservadas da v9: campos obrigatórios e validação contra as listas,
-foto JPEG com limite de ~6 MB (reduzida no celular), confirmação com a
+foto JPEG com limite de ~6 MB cada (reduzida no celular; desde a v23,
+até 5 fotos da mesma nota), confirmação com a
 **terça-feira seguinte ao envio** (quem envia na terça fica para a outra
 semana, fuso America/Sao_Paulo), ata de domingo completa × demais atividades,
 Pequena Família exige a Casa, totais da ata, NO FRONT com edições da maior
@@ -49,6 +50,8 @@ em 28/12/2026:
 | Reembolsos: ver, foto e Pix | ✅ | ✅ | ❌ |
 | Reembolsos: editar e reenviar ao PROVER | ✅ | ✅ | ❌ |
 | Exportar reembolsos (CSV) | ✅ | ✅ | ❌ |
+| Inscrições de eventos: ver, comprovante e CSV | ✅ | ✅ | ❌ |
+| Gerenciar eventos (adicionar/renomear/ativar) | ✅ | ❌ | ❌ |
 | Frequência/atas: exportar CSV | ✅ | ❌ | ❌ |
 | Listas de ministérios/tipos | ✅ | ❌ | ❌ |
 | NO FRONT: ver edições e subir a semanal | ✅ | ❌ | ✅ |
@@ -103,11 +106,13 @@ depois, pelo navegador no PROVER (login salvo do André):
 
 1. Listar `GET /api/admin/prover/fila` (usuário `andre` + senha do Geral) — vem da mais
    antiga para a mais nova, com valor, ministério, responsável, Pix,
-   `foto_url` e `prover.centro_custos` já mapeado.
+   `foto_url` (primeira foto), `foto_urls`/`fotos` com **todas** as fotos
+   na ordem e `prover.centro_custos` já mapeado.
 2. No PROVER (Aplicativo → Reembolso), criar a solicitação: item **Valor**,
    centro de custos do ministério, descrição com o responsável (só o André
-   é solicitante cadastrado, então entra em nome dele), foto do
-   comprovante anexada e dados financeiros com a chave Pix do responsável.
+   é solicitante cadastrado, então entra em nome dele), **todas as fotos
+   do comprovante anexadas** (nota grande pode vir em 2-3 partes — anexar
+   cada uma, na ordem) e dados financeiros com a chave Pix do responsável.
 3. Registrar o resultado: `POST .../prover/resultado` com
    `{"resultado":"enviado","referencia":"<nº da solicitação>"}` ou
    `{"resultado":"erro","erro":"<motivo resumido>"}`.
@@ -301,6 +306,94 @@ Feedback do André sobre a v21 (28/12/2026), só tela — nenhuma API muda:
   (selecionáveis) e a linha com erro expandida; ordenação e
   checkboxes inativas funcionam no preview.
 
+### Várias fotos por reembolso (versão 23)
+
+Pedido do André (28/12/2026): nota fiscal muito grande precisa de 2-3
+fotos da **mesma nota**, e foto errada precisa ter como apagar e subir
+de novo.
+
+- **Formulário público (celular)**: botões **Tirar foto**/**Galeria**
+  adicionam fotos uma a uma (galeria aceita várias de uma vez), até
+  **5 fotos**. Cada foto aparece em miniatura numerada com **X** para
+  remover antes de enviar; removendo, dá para adicionar outra. Abaixo,
+  a orientação: *"Você pode enviar mais de uma foto da mesma nota (nota
+  grande, fotografada em partes — até 5 fotos). Não junte notas ou
+  despesas diferentes no mesmo reembolso."* Cada foto continua reduzida
+  no celular (1600px, JPEG) com o mesmo limite de ~6 MB.
+- **Servidor**: aceita `fotos` (lista) e o campo antigo `foto` (uma só).
+  Recusa com 422: nenhuma foto, mais de 5, foto inválida ou grande
+  demais (a mensagem diz qual foto). Desenho de dados mínimo: tabela de
+  ligação **`reembolso_fotos`** (`reembolso_id`, `arquivo_chave`,
+  `ordem`) na migration `0003_reembolso_fotos.sql`, com backfill da foto
+  atual de cada reembolso como ordem 1. **`reembolsos.foto_chave`
+  continua valendo** e guarda a primeira foto — reembolso antigo ou
+  importado direto, sem linha na tabela nova, lista e baixa a foto como
+  sempre (fallback no código).
+- **Painel admin**: botão **Ver comprovantes (N fotos)** quando há mais
+  de uma; galeria simples com legenda "Foto i de N", cada foto amplia
+  em tela cheia ao clicar (lightbox de sempre). Com 1 foto, igual a
+  antes. API: `fotos`/`foto_urls`/`fotos_chaves` na listagem, na fila do
+  PROVER e na resposta da edição; download em
+  `GET /api/admin/reembolsos/:id/fotos/:ordem` (a rota antiga `/foto`
+  continua sendo a foto 1). CSV (servidor e tela) traz todas as chaves
+  na coluna Foto, separadas por ` | `. Edição continua sem trocar foto.
+- **Fila PROVER**: anexar **todas** as fotos como comprovantes, na ordem
+  (ver "Como a Lele opera a fila" acima).
+- Preview local do formulário no celular, com 3 fotos fictícias, X e a
+  mensagem: `../preview-v23/reembolso-celular.html`.
+
+### Inscrição de Eventos + fotos em modo linha (versão 24)
+
+Pedido do André (28/12/2026): novo item de menu para inscrição em
+eventos, Requisição de Material por último e bem clarinha, e — depois
+de testar a v23 no celular — fotos em **modo linha** em vez de boxes.
+
+- **Menu público ("O que você precisa?")**, nova ordem: Reembolsos,
+  Controle de Frequência, NO FRONT, **Inscrição de Eventos** e, por
+  último, **Requisição de Material** com botão bem clarinho/desativado
+  (em construção, sem clique).
+- **Formulário de inscrição (celular, sem login)**, simples e no padrão
+  visual do reembolso: nome completo, **WhatsApp** (máscara
+  `(11) 99999-9999` ao digitar; servidor aceita com/sem máscara e
+  com/sem 55, valida DDD e celular de 9 dígitos começando com 9 ou
+  fixo de 8, e guarda só dígitos com código do país, prontos para o
+  `wa.me`), **evento** em combo com os eventos ativos cadastrados no
+  admin, **comprovante do Pix opcional** (tirar foto/galeria, até 3
+  fotos, com orientação de que dá para enviar sem comprovante) e
+  observações opcionais. Confirmação clara com o nome e o evento.
+  API: `GET /api/eventos` (só ativos) e `POST /api/inscricoes`
+  (422 para nome curto, WhatsApp inválido, evento inexistente/inativo
+  ou foto inválida/demais, sem gravar nada).
+- **Admin — aba Inscrições** (Geral e Secretária; Mídias 403): linhas
+  fininhas como as de reembolsos — nome, **WhatsApp clicável**
+  (`wa.me`), evento, data da inscrição e badge de comprovante
+  (com/sem, quantas fotos). Clicar expande observações e o
+  comprovante recolhido/ampliável como o do reembolso. **Busca**
+  (nome, WhatsApp, evento, observações) + **filtro por evento**,
+  contador "X de Y" e **CSV do filtro atual** (endpoint
+  `GET /api/admin/export/inscricoes.csv` também existe).
+- **Admin — gerenciar eventos** na aba **Listas** (só Geral): adicionar,
+  renomear e **ativar/desativar**. Desativado some do combo público e
+  recusa inscrição nova, **sem apagar as inscrições antigas** (a
+  inscrição guarda o nome do evento como estava no envio). Sem excluir
+  evento, de propósito. API: `GET/POST /api/admin/eventos` e
+  `PATCH /api/admin/eventos/:id` (nome repetido é 422).
+- **Desenho de dados** (migration `0004_eventos_inscricoes.sql`, não
+  aplicada em produção): `eventos` (nome único, ativo, ordem),
+  `inscricoes` (nome, whatsapp, evento_id + nome do evento na época,
+  observações) e `inscricao_fotos` (ligação com `arquivos`, R2 ou D1
+  fatiado como o reembolso). **Seed inicial editável** com os três
+  exemplos que o André citou: Evento de Mulheres, Quintal Kids e
+  Casados para Sempre — renomear/desativar/adicionar pelo painel.
+- **Fotos em modo linha** (reembolso e inscrição): cada foto numa
+  linhazinha condensada com **miniatura pequena, nome do arquivo**
+  (e "Foto i de N · KB") + **X** para apagar — os boxes lado a lado
+  da v23 ocupavam muito no celular. Componente de fotos
+  compartilhado entre os dois formulários.
+- Previews locais com dados fictícios: `../preview-v24/`
+  (`inscricao-celular.html`, `reembolso-celular.html` com as fotos em
+  linha e `inscricoes-desktop.html` com a aba do admin funcionando).
+
 ## Decisão de storage: R2, com fallback no D1
 
 Conferido na documentação da Cloudflare em 28/12/2026:
@@ -348,34 +441,55 @@ enviado/erro, estado na listagem), o botão Sair e a edição de reembolso
 erro, item enviado bloqueado, item na fila mantém a fila) e o envio em
 lote ao PROVER (vários de uma vez por Secretária/Geral, ignorados com
 motivo — já na fila, já enviado, inexistente —, id repetido contando
-uma vez, 403 Mídias, 401 sem sessão, lista inválida 422).
-Resultado na entrega da v22: **31/31 passando** (v22 é só tela, sem API nova).
+uma vez, 403 Mídias, 401 sem sessão, lista inválida 422), as várias
+fotos por reembolso da v23 (3 fotos gravadas na ordem e baixadas uma a
+uma no admin, rota antiga `/foto` = foto 1, ordem inexistente 404,
+403 Mídias, CSV com as 3 chaves, recusa de mais de 5 fotos/foto
+inválida/lista vazia sem gravar nada, reembolso antigo de 1 foto —
+campo `foto` e linha sem `reembolso_fotos` — listando e baixando) e a
+inscrição de eventos da v24 (seed com os 3 eventos, inscrição válida
+normalizando o WhatsApp e guardando o comprovante, sem comprovante,
+WhatsApp com 55/fixo, recusas de WhatsApp inválido/nome/evento/
+fotos demais sem gravar, Geral adicionando/renomeando/desativando
+evento — some do combo, recusa inscrição nova e mantém a antiga —,
+Mídias 403 e sem sessão 401 nas inscrições, Secretária sem gerenciar
+eventos). Resultado na entrega da v24: **40/40 passando**.
 
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
 
-## Como publicar a versão 22 (ajustes finos da lista)
+## Como publicar a versão 24 (inscrição de eventos + várias fotos)
 
-Sem migration nova e sem secret novo (os 3 secrets já existem em produção
-desde a v12; as senhas podem continuar iguais entre perfis).
+**Tem duas migrations novas** (`0003_reembolso_fotos.sql`, da v23, e
+`0004_eventos_inscricoes.sql`, da v24) e nenhum secret novo (os 3
+secrets já existem em produção desde a v12; as senhas podem continuar
+iguais entre perfis). A v24 acumula a v23 — publica tudo de uma vez.
 
-1. André aprova o visual no preview de `../preview-v22/`.
-2. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+1. André aprova os previews em `../preview-v24/` (inscrição no
+   celular, reembolso com fotos em linha e aba Inscrições no desktop).
+2. **Aplicar as migrations `0003_reembolso_fotos.sql` e
+   `0004_eventos_inscricoes.sql` no D1 de produção ANTES do deploy**,
+   nessa ordem (a 0003 cria `reembolso_fotos` e copia a foto atual de
+   cada reembolso como ordem 1; a 0004 cria `eventos`, `inscricoes` e
+   `inscricao_fotos` com o seed dos 3 eventos de exemplo; nenhuma
+   apaga nem altera dado existente).
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
    Workers Builds compila e implanta sozinho (deploy command já ajustado
    para `npx cf deploy --prebuilt --force`).
-3. Conferência no computador: rodapé **versão 22** no app e no painel;
-   header com logo, perfil e Sair no canto direito; abas mostrando só a
-   seção clicada (e só as do perfil); estatísticas compactas numa linha
-   só; linhas fininhas com caixinha branquinha e valor menor à
-   esquerda, checkbox inativa nos enviados (e nos da fila), cabeçalhos
-   clicáveis ordenando e invertendo (setinha na coluna ativa),
-   selecionar todos marcando só os selecionáveis visíveis, barra azul
-   de seleção com **Enviar ao PROVER (N selecionados)** enfileirando em
-   lote, linhas expandindo ao clicar (Pix só dentro), filtros de
-   ministério/tipo/período combinando com busca e estatísticas, limpar
-   filtros, CSV só do filtro, Editar e comprovante/ampliação
-   funcionando.
+4. Conferência: rodapé **versão 24** no app e no painel; menu público
+   na ordem nova com Requisição de Material clarinha por último;
+   enviar um reembolso de teste com 2-3 fotos em linha (remover uma no
+   X e adicionar de novo) e uma inscrição de teste com comprovante;
+   no painel, aba **Inscrições** com a inscrição, WhatsApp clicável,
+   comprovante ampliável, filtro por evento e CSV; na aba Listas,
+   conferir os 3 eventos do seed, desativar um e ver que ele some do
+   combo público (reativar depois). Apagar os testes se quiser.
+
+### Como foi publicada a versão 22 (histórico, 28/12/2026)
+
+Sem migration nova e sem secret novo. André aprovou o visual no
+preview de `../preview-v22/` e a v22 foi publicada e conferida no ar.
 
 ### Como foi publicada a versão 12 (histórico, 28/12/2026)
 

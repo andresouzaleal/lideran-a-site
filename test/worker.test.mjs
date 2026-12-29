@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker, { proximaTerca } from "../src/index.js";
 
-const MIGRATION = ["0001_init.sql", "0002_prover.sql"]
+const MIGRATION = ["0001_init.sql", "0002_prover.sql", "0003_reembolso_fotos.sql", "0004_eventos_inscricoes.sql"]
   .map((f) => readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"))
   .join("\n");
 
@@ -215,8 +215,8 @@ test("terça-feira seguinte: quem envia na terça fica para a outra semana", () 
 test("login com usuário e senha identifica os 3 perfis e a sessão devolve os acessos", async () => {
   const env = ambiente();
   const casos = [
-    ["andre", SENHA, "geral", ["reembolsos", "frequencia", "listas", "front", "prover"]],
-    ["cleide", SENHA_SECRETARIA, "secretaria", ["reembolsos"]],
+    ["andre", SENHA, "geral", ["reembolsos", "inscricoes", "frequencia", "listas", "front", "prover"]],
+    ["cleide", SENHA_SECRETARIA, "secretaria", ["reembolsos", "inscricoes"]],
     ["sidao", SENHA_MIDIAS, "midias", ["front"]],
   ];
   for (const [usuario, senha, perfil, acessos] of casos) {
@@ -247,7 +247,7 @@ test("usuário aceita maiúsculas, espaços e acento; desconhecido é 401 genér
   }
 });
 
-test("secretária só acessa reembolsos; resto é 403", async () => {
+test("secretária acessa reembolsos e inscrições; resto é 403", async () => {
   const env = ambiente();
   await postJson(env, "/api/reembolsos", REEMBOLSO);
   const { headers } = await login(env, "cleide", SENHA_SECRETARIA);
@@ -256,8 +256,10 @@ test("secretária só acessa reembolsos; resto é 403", async () => {
   const [reembolso] = await lista.json();
   assert.equal((await chamar(env, reembolso.foto_url, { headers })).status, 200);
   assert.equal((await chamar(env, "/api/admin/export/reembolsos.csv", { headers })).status, 200);
+  assert.equal((await chamar(env, "/api/admin/inscricoes", { headers })).status, 200);
+  assert.equal((await chamar(env, "/api/admin/export/inscricoes.csv", { headers })).status, 200);
   for (const caminho of ["/api/admin/export/frequencia.csv", "/api/admin/listas",
-                         "/api/admin/front/edicoes"]) {
+                         "/api/admin/front/edicoes", "/api/admin/eventos"]) {
     assert.equal((await chamar(env, caminho, { headers })).status, 403, caminho);
   }
   const salvar = await chamar(env, "/api/admin/listas", {
@@ -280,7 +282,9 @@ test("mídias só sobe NO FRONT; reembolsos/Pix/listas/frequência são 403", as
     { headers: admin })).json();
   for (const caminho of ["/api/admin/reembolsos", reembolso.foto_url,
                          "/api/admin/export/reembolsos.csv",
-                         "/api/admin/export/frequencia.csv", "/api/admin/listas"]) {
+                         "/api/admin/export/frequencia.csv", "/api/admin/listas",
+                         "/api/admin/inscricoes", "/api/admin/export/inscricoes.csv",
+                         "/api/admin/eventos"]) {
     assert.equal((await chamar(env, caminho, { headers })).status, 403, caminho);
   }
   const salvar = await chamar(env, "/api/admin/listas", {
@@ -296,7 +300,8 @@ test("geral acessa tudo", async () => {
   const { headers } = await login(env, "andre", SENHA);
   for (const caminho of ["/api/admin/reembolsos", "/api/admin/export/reembolsos.csv",
                          "/api/admin/export/frequencia.csv", "/api/admin/listas",
-                         "/api/admin/front/edicoes"]) {
+                         "/api/admin/front/edicoes", "/api/admin/inscricoes",
+                         "/api/admin/export/inscricoes.csv", "/api/admin/eventos"]) {
     assert.equal((await chamar(env, caminho, { headers })).status, 200, caminho);
   }
   assert.equal((await subirEdicao(env, 33, 100, headers)).status, 201);
@@ -659,4 +664,224 @@ test("PROVER lote: Mídias recebe 403, sem sessão 401 e lista inválida 422", a
   for (const ids of [[], "x", [0], [-1], [1.5], ["1"], Array(201).fill(id)])
     assert.equal((await enfileirarLote(env, ids, admin)).status, 422);
   assert.equal((await buscar(env, id)).prover.status, "pendente");
+});
+
+// ---------- várias fotos por reembolso (versão 23) ----------
+const fotoDe = (texto) =>
+  "data:image/jpeg;base64," + Buffer.from(texto).toString("base64");
+
+test("reembolso com 3 fotos grava todas na ordem e o admin lista/baixa cada uma", async () => {
+  const env = ambiente();
+  const r = await postJson(env, "/api/reembolsos",
+    { ...REEMBOLSO, foto: undefined,
+      fotos: [fotoDe("parte-1"), fotoDe("parte-2"), fotoDe("parte-3")] });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).fotos, 3);
+  assert.equal(env.ARQUIVOS.objetos.size, 3);
+  const lista = await (await chamar(env, "/api/admin/reembolsos", { headers: admin })).json();
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].fotos.length, 3);
+  assert.equal(lista[0].foto_chave, lista[0].fotos_chaves[0]); // 1ª foto = foto_chave
+  assert.equal(lista[0].foto_url, lista[0].foto_urls[0]);
+  for (let i = 0; i < 3; i++) {
+    const foto = await chamar(env, lista[0].foto_urls[i], { headers: admin });
+    assert.equal(foto.status, 200);
+    assert.equal(await foto.text(), `parte-${i + 1}`);
+  }
+  // Rota antiga /foto continua sendo a primeira
+  const antiga = await chamar(env, `/api/admin/reembolsos/${lista[0].id}/foto`,
+    { headers: admin });
+  assert.equal(await antiga.text(), "parte-1");
+  // Ordem inexistente é 404; Mídias não baixa foto (403)
+  assert.equal((await chamar(env,
+    `/api/admin/reembolsos/${lista[0].id}/fotos/4`, { headers: admin })).status, 404);
+  const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
+  assert.equal((await chamar(env, lista[0].foto_urls[1],
+    { headers: midias })).status, 403);
+  // CSV traz as 3 chaves na coluna Foto
+  const csvTexto = await (await chamar(env, "/api/admin/export/reembolsos.csv",
+    { headers: admin })).text();
+  for (const chave of lista[0].fotos_chaves) assert.ok(csvTexto.includes(chave));
+});
+
+test("servidor recusa mais de 5 fotos, foto inválida no meio e lista vazia", async () => {
+  const env = ambiente();
+  const seis = Array.from({ length: 6 }, (_, i) => fotoDe("p" + i));
+  const muitas = await postJson(env, "/api/reembolsos",
+    { ...REEMBOLSO, foto: undefined, fotos: seis });
+  assert.equal(muitas.status, 422);
+  assert.match((await muitas.json()).erro, /até 5 fotos da mesma nota/);
+  const invalida = await postJson(env, "/api/reembolsos",
+    { ...REEMBOLSO, foto: undefined, fotos: [fotoDe("ok"), "não-é-foto"] });
+  assert.equal(invalida.status, 422);
+  assert.match((await invalida.json()).erro, /foto 2/);
+  const vazia = await postJson(env, "/api/reembolsos",
+    { ...REEMBOLSO, foto: undefined, fotos: [] });
+  assert.equal(vazia.status, 422);
+  // Nada gravado nas recusas
+  const lista = await (await chamar(env, "/api/admin/reembolsos", { headers: admin })).json();
+  assert.equal(lista.length, 0);
+});
+
+test("reembolso antigo com 1 foto (campo foto) continua listando e baixando", async () => {
+  const env = ambiente();
+  // Cliente antigo: só o campo `foto`
+  const r = await postJson(env, "/api/reembolsos", REEMBOLSO);
+  assert.equal(r.status, 201);
+  // Linha antiga/importada direto no banco, sem linha em reembolso_fotos
+  env.DB.db.prepare(
+    `INSERT INTO reembolsos (enviado_em, data_despesa, ministerio, tipo, valor,
+       observacoes, responsavel, foto_chave, chave_pix)
+     VALUES ('2026-12-01T10:00:00Z','2026-12-01','Louvor','Outros',10,'',
+       'Antigo Teste', ?, 'antigo@exemplo.com')`
+  ).run((await (await chamar(env, "/api/admin/reembolsos", { headers: admin })).json())[0].foto_chave);
+  const lista = await (await chamar(env, "/api/admin/reembolsos", { headers: admin })).json();
+  assert.equal(lista.length, 2);
+  for (const item of lista) {
+    assert.equal(item.fotos.length, 1);
+    const foto = await chamar(env, item.foto_url, { headers: admin });
+    assert.equal(foto.status, 200);
+    assert.equal(await foto.text(), "foto-jpeg-falsa");
+  }
+  // Fila do PROVER também traz todas as fotos do item
+  const id = lista[0].id;
+  await chamar(env, `/api/admin/reembolsos/${id}/prover`,
+    { method: "POST", headers: admin });
+  const fila = await (await chamar(env, "/api/admin/prover/fila", { headers: admin })).json();
+  assert.equal(fila[0].foto_urls.length, 1);
+  assert.ok(fila[0].foto_url);
+});
+
+// ---------- inscrição de eventos (versão 24) ----------
+const INSCRICAO = { nome: "Pessoa Teste da Silva", whatsapp: "(11) 99999-8888",
+  obs: "Primeira vez", fotos: [fotoDe("comprovante-pix")] };
+
+async function eventosPublicos(env) {
+  const r = await chamar(env, "/api/eventos");
+  assert.equal(r.status, 200);
+  return r.json();
+}
+
+test("eventos públicos vêm do seed editável (3 exemplos ativos)", async () => {
+  const eventos = await eventosPublicos(ambiente());
+  assert.deepEqual(eventos.map((e) => e.nome),
+    ["Evento de Mulheres", "Quintal Kids", "Casados para Sempre"]);
+});
+
+test("inscrição válida grava, normaliza WhatsApp e guarda o comprovante", async () => {
+  const env = ambiente();
+  const [evento] = await eventosPublicos(env);
+  const r = await postJson(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).evento, "Evento de Mulheres");
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  const lista = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: secretaria })).json();
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].whatsapp, "5511999998888");
+  assert.equal(lista[0].whatsapp_url, "https://wa.me/5511999998888");
+  assert.equal(lista[0].evento_nome, "Evento de Mulheres");
+  assert.equal(lista[0].foto_urls.length, 1);
+  const foto = await chamar(env, lista[0].foto_urls[0], { headers: secretaria });
+  assert.equal(foto.status, 200);
+  assert.equal(await foto.text(), "comprovante-pix");
+  const csvTexto = await (await chamar(env, "/api/admin/export/inscricoes.csv",
+    { headers: secretaria })).text();
+  assert.ok(csvTexto.includes("Pessoa Teste da Silva"));
+  assert.ok(csvTexto.includes("5511999998888"));
+});
+
+test("inscrição sem comprovante entra; WhatsApp aceita 55 e fixo", async () => {
+  const env = ambiente();
+  const [, kids] = await eventosPublicos(env);
+  for (const whatsapp of ["+55 11 98765-4321", "1133334444"]) {
+    const r = await postJson(env, "/api/inscricoes",
+      { nome: "Outra Pessoa", whatsapp, evento_id: kids.id });
+    assert.equal(r.status, 201, whatsapp);
+    assert.equal((await r.json()).fotos, 0);
+  }
+  const lista = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: admin })).json();
+  assert.deepEqual(lista.map((i) => i.whatsapp).sort(),
+    ["551133334444", "5511987654321"]);
+  assert.ok(lista.every((i) => i.foto_urls.length === 0));
+});
+
+test("inscrição inválida é recusada (WhatsApp, nome, evento, fotos demais)", async () => {
+  const env = ambiente();
+  const [evento] = await eventosPublicos(env);
+  for (const dados of [
+    { ...INSCRICAO, evento_id: evento.id, whatsapp: "999" },
+    { ...INSCRICAO, evento_id: evento.id, whatsapp: "(00) 99999-8888" },
+    { ...INSCRICAO, evento_id: evento.id, whatsapp: "(11) 89999-8888" },
+    { ...INSCRICAO, evento_id: evento.id, nome: "" },
+    { ...INSCRICAO, evento_id: 999999 },
+    { ...INSCRICAO },
+    { ...INSCRICAO, evento_id: evento.id,
+      fotos: [fotoDe("a"), fotoDe("b"), fotoDe("c"), fotoDe("d")] },
+    { ...INSCRICAO, evento_id: evento.id, fotos: ["não-é-foto"] },
+  ]) {
+    assert.equal((await postJson(env, "/api/inscricoes", dados)).status, 422,
+      JSON.stringify(dados).slice(0, 80));
+  }
+  const lista = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: admin })).json();
+  assert.equal(lista.length, 0);
+});
+
+test("gerenciar eventos: Geral adiciona, renomeia e desativa; some do combo e recusa inscrição", async () => {
+  const env = ambiente();
+  const criado = await postJson(env, "/api/admin/eventos",
+    { nome: "Retiro de Jovens" }, admin);
+  assert.equal(criado.status, 201);
+  const novoId = (await criado.json()).id;
+  assert.ok((await eventosPublicos(env)).some((e) => e.nome === "Retiro de Jovens"));
+  // Nome repetido (mesmo mudando maiúsculas) é recusado
+  assert.equal((await postJson(env, "/api/admin/eventos",
+    { nome: "retiro de jovens" }, admin)).status, 422);
+  // Inscrição antes de desativar fica guardada com o nome da época
+  assert.equal((await postJson(env, "/api/inscricoes",
+    { nome: "Pessoa Teste", whatsapp: "11999998888", evento_id: novoId })).status, 201);
+  const patch = (dados, headers = admin) => chamar(env,
+    `/api/admin/eventos/${novoId}`, { method: "PATCH",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(dados) });
+  assert.equal((await patch({ nome: "Retiro Jovem 2027" })).status, 200);
+  assert.equal((await patch({ ativo: false })).status, 200);
+  assert.ok(!(await eventosPublicos(env)).some((e) => e.id === novoId));
+  // Evento inativo recusa inscrição nova
+  assert.equal((await postJson(env, "/api/inscricoes",
+    { nome: "Pessoa Teste", whatsapp: "11999998888", evento_id: novoId })).status, 422);
+  // Inscrição antiga continua listada; admin vê o evento desativado
+  const lista = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: admin })).json();
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].evento_nome, "Retiro de Jovens");
+  const todos = await (await chamar(env, "/api/admin/eventos",
+    { headers: admin })).json();
+  const desativado = todos.find((e) => e.id === novoId);
+  assert.equal(desativado.ativo, false);
+  assert.equal(desativado.nome, "Retiro Jovem 2027");
+  assert.equal(desativado.inscricoes, 1);
+  // Reativar volta ao combo
+  assert.equal((await patch({ ativo: true })).status, 200);
+  assert.ok((await eventosPublicos(env)).some((e) => e.id === novoId));
+});
+
+test("inscrições: Mídias é 403 (lista, foto, CSV, eventos); sem sessão é 401", async () => {
+  const env = ambiente();
+  const [evento] = await eventosPublicos(env);
+  await postJson(env, "/api/inscricoes", { ...INSCRICAO, evento_id: evento.id });
+  const [inscricao] = await (await chamar(env, "/api/admin/inscricoes",
+    { headers: admin })).json();
+  const midias = (await login(env, "sidao", SENHA_MIDIAS)).headers;
+  for (const caminho of ["/api/admin/inscricoes", inscricao.foto_urls[0],
+                         "/api/admin/export/inscricoes.csv", "/api/admin/eventos"]) {
+    assert.equal((await chamar(env, caminho, { headers: midias })).status, 403, caminho);
+    assert.equal((await chamar(env, caminho)).status, 401, caminho);
+  }
+  // Secretária vê inscrições, mas não gerencia eventos
+  const secretaria = (await login(env, "cleide", SENHA_SECRETARIA)).headers;
+  assert.equal((await postJson(env, "/api/admin/eventos",
+    { nome: "Evento da Cleide" }, secretaria)).status, 403);
 });

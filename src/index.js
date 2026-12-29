@@ -1,6 +1,7 @@
 // App Família Penha — Worker (Cloudflare, plano gratuito)
-// Reembolsos, Controle de Frequência (ata) e NO FRONT, equivalentes à
-// versão Google Apps Script (v9), sem login para o público.
+// Reembolsos, Controle de Frequência (ata), NO FRONT e Inscrição de
+// Eventos (v24), equivalentes à versão Google Apps Script (v9) no que
+// ela tinha, sem login para o público.
 // Bindings: DB (D1 lideranca-db), ARQUIVOS (R2 lideranca-arquivos, opcional),
 // ASSETS (static assets). Secrets do painel /admin.html, um por perfil:
 // ADMIN_PASSWORD (Geral), SECRETARIA_PASSWORD (Secretária) e
@@ -13,7 +14,9 @@ const AUDIOS_FRONT = [
   ["reciclagem", "Reciclagem de Liderança"],
   ["oracao", "Oração"],
 ];
-const MAX_FOTO_B64 = 8_000_000; // ~6 MB, mesmo limite do Apps Script
+const MAX_FOTO_B64 = 8_000_000; // ~6 MB por foto, mesmo limite do Apps Script
+const MAX_FOTOS = 5; // fotos por reembolso (nota grande em partes, versão 23)
+const MAX_FOTOS_INSCRICAO = 3; // comprovante do Pix na inscrição (opcional, v24)
 const MAX_AUDIO = 15 * 1024 * 1024; // 15 MB, mesmo limite do Apps Script
 const PARTE_D1 = 1_000_000; // partes do fallback D1 (limite: 2 MB por BLOB)
 const ADMIN_COOKIE = "lideranca_admin";
@@ -175,20 +178,184 @@ async function validarDadosReembolso(env, p) {
            observacoes: texto(p?.obs ?? p?.observacoes, 1000) };
 }
 
+// Fotos do envio: aceita `fotos` (lista, versão 23 — nota grande em
+// partes) ou o campo antigo `foto` (uma só), para clientes antigos.
+// Valida quantidade e tamanho de cada uma no servidor. Na inscrição de
+// eventos (v24) o comprovante é opcional e o limite é menor.
+function validarFotos(p, { max = MAX_FOTOS, obrigatoria = true,
+    mensagemLimite = `Você pode enviar até ${MAX_FOTOS} fotos da mesma nota. ` +
+      "Não junte notas ou despesas diferentes no mesmo reembolso." } = {}) {
+  const lista = Array.isArray(p?.fotos) ? p.fotos
+    : (p?.foto ? [p.foto] : []);
+  if (!lista.length) {
+    if (obrigatoria) throw new HttpError(422, "Envie a foto do comprovante.");
+    return [];
+  }
+  if (lista.length > max)
+    throw new HttpError(422, mensagemLimite);
+  return lista.map((item, i) => {
+    const foto = /^data:image\/jpeg;base64,(.+)$/.exec(item || "");
+    if (!foto)
+      throw new HttpError(422, `A foto ${i + 1} não é uma imagem válida. Envie de novo.`);
+    if (foto[1].length > MAX_FOTO_B64)
+      throw new HttpError(422, `A foto ${i + 1} é grande demais.`);
+    return foto[1];
+  });
+}
+
 async function enviarReembolso(env, p) {
   const dados = await validarDadosReembolso(env, p);
-  const foto = /^data:image\/jpeg;base64,(.+)$/.exec(p?.foto || "");
-  if (!foto) throw new HttpError(422, "Envie a foto do comprovante.");
-  if (foto[1].length > MAX_FOTO_B64) throw new HttpError(422, "A foto é grande demais.");
+  const fotosB64 = validarFotos(p);
 
-  const chave = `reembolsos/${crypto.randomUUID()}.jpg`;
-  await guardarArquivo(env, chave, b64ParaBytes(foto[1]), "image/jpeg");
+  const chaves = [];
+  for (const b64 of fotosB64) {
+    const chave = `reembolsos/${crypto.randomUUID()}.jpg`;
+    await guardarArquivo(env, chave, b64ParaBytes(b64), "image/jpeg");
+    chaves.push(chave);
+  }
+  // foto_chave guarda a primeira foto (compatibilidade com os antigos).
+  const agora = nowIso();
   const r = await env.DB.prepare(
     `INSERT INTO reembolsos (enviado_em, data_despesa, ministerio, tipo, valor,
        observacoes, responsavel, foto_chave, chave_pix) VALUES (?,?,?,?,?,?,?,?,?)`
-  ).bind(nowIso(), dados.data, dados.ministerio, dados.tipo, dados.valor,
-         dados.observacoes, dados.responsavel, chave, dados.pix).run();
-  return { ok: true, id: r.meta?.last_row_id ?? null, pagamento: proximaTerca() };
+  ).bind(agora, dados.data, dados.ministerio, dados.tipo, dados.valor,
+         dados.observacoes, dados.responsavel, chaves[0], dados.pix).run();
+  const id = r.meta?.last_row_id ?? null;
+  for (let i = 0; i < chaves.length; i++) {
+    await env.DB.prepare(
+      "INSERT INTO reembolso_fotos (reembolso_id, arquivo_chave, ordem, criado_em) " +
+      "VALUES (?,?,?,?)"
+    ).bind(id, chaves[i], i + 1, agora).run();
+  }
+  return { ok: true, id, fotos: chaves.length, pagamento: proximaTerca() };
+}
+
+// Chaves das fotos de vários reembolsos de uma vez (mapa id → [chaves]
+// na ordem). Reembolso sem linha na tabela (antigo, importado direto ou
+// migration ainda não aplicada) cai para a foto_chave — nunca some.
+async function fotosDosReembolsos(env, reembolsos) {
+  const mapa = new Map(reembolsos.map((r) => [r.id, [r.foto_chave]]));
+  if (!reembolsos.length) return mapa;
+  try {
+    const ids = reembolsos.map((r) => r.id);
+    const { results } = await env.DB.prepare(
+      `SELECT reembolso_id, arquivo_chave FROM reembolso_fotos
+       WHERE reembolso_id IN (${ids.map(() => "?").join(",")})
+       ORDER BY reembolso_id, ordem`
+    ).bind(...ids).all();
+    const agrupado = new Map();
+    for (const f of results) {
+      if (!agrupado.has(f.reembolso_id)) agrupado.set(f.reembolso_id, []);
+      agrupado.get(f.reembolso_id).push(f.arquivo_chave);
+    }
+    for (const [id, chaves] of agrupado) if (chaves.length) mapa.set(id, chaves);
+  } catch { /* tabela ainda não existe: vale a foto_chave */ }
+  return mapa;
+}
+
+// Campos de foto que a API devolve: foto_url/foto_chave (primeira foto,
+// como sempre) + fotos/foto_urls/fotos_chaves com todas, na ordem.
+function comFotos(r, chaves) {
+  const fotos = chaves.map((chave, i) => ({
+    ordem: i + 1, chave,
+    url: `/api/admin/reembolsos/${r.id}/fotos/${i + 1}`,
+  }));
+  return { ...r, foto_url: fotos[0].url, fotos,
+           foto_urls: fotos.map((f) => f.url), fotos_chaves: chaves };
+}
+async function comFotosUm(env, r) {
+  return comFotos(r, (await fotosDosReembolsos(env, [r])).get(r.id));
+}
+async function comFotosVarios(env, lista) {
+  const mapa = await fotosDosReembolsos(env, lista);
+  return lista.map((r) => comFotos(r, mapa.get(r.id)));
+}
+
+// ---------- inscrição de eventos (versão 24) ----------
+// Eventos gerenciados no painel (aba Listas, só Geral). O combo público
+// só mostra evento ativo; desativar não apaga inscrições antigas (a
+// inscrição guarda o nome do evento como estava no envio).
+async function listarEventosPublicos(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, nome FROM eventos WHERE ativo=1 ORDER BY ordem, nome"
+  ).all();
+  return results;
+}
+
+// WhatsApp brasileiro: aceita com/sem máscara e com/sem 55. Guarda só
+// dígitos com código do país (55 + DDD + número), pronto para o wa.me.
+// Validação leve: DDD válido, celular de 9 dígitos começando com 9 ou
+// fixo de 8 dígitos.
+export function normalizarWhatsapp(v) {
+  let digitos = String(v ?? "").replace(/\D/g, "");
+  if ((digitos.length === 12 || digitos.length === 13) && digitos.startsWith("55"))
+    digitos = digitos.slice(2);
+  if (!/^[1-9][0-9](9\d{8}|\d{8})$/.test(digitos)) return null;
+  return "55" + digitos;
+}
+
+async function enviarInscricao(env, p) {
+  const nome = texto(p?.nome, 120);
+  if (nome.length < 3)
+    throw new HttpError(422, "Informe seu nome completo.");
+  const whatsapp = normalizarWhatsapp(p?.whatsapp);
+  if (!whatsapp)
+    throw new HttpError(422,
+      "Informe um WhatsApp válido com DDD (ex.: (11) 99999-9999).");
+  const eventoId = Number(p?.evento_id ?? p?.evento);
+  const evento = Number.isInteger(eventoId) && eventoId > 0
+    ? await env.DB.prepare("SELECT * FROM eventos WHERE id=?").bind(eventoId).first()
+    : null;
+  if (!evento || !evento.ativo)
+    throw new HttpError(422,
+      "Escolha um evento da lista (ele pode ter sido encerrado).");
+  const fotosB64 = validarFotos(p, {
+    max: MAX_FOTOS_INSCRICAO, obrigatoria: false,
+    mensagemLimite: `Você pode enviar até ${MAX_FOTOS_INSCRICAO} fotos do comprovante.`,
+  });
+  const chaves = [];
+  for (const b64 of fotosB64) {
+    const chave = `inscricoes/${crypto.randomUUID()}.jpg`;
+    await guardarArquivo(env, chave, b64ParaBytes(b64), "image/jpeg");
+    chaves.push(chave);
+  }
+  const agora = nowIso();
+  const r = await env.DB.prepare(
+    `INSERT INTO inscricoes (enviado_em, nome, whatsapp, evento_id,
+       evento_nome, observacoes) VALUES (?,?,?,?,?,?)`
+  ).bind(agora, nome, whatsapp, evento.id, evento.nome,
+         texto(p?.obs ?? p?.observacoes, 500)).run();
+  const id = r.meta?.last_row_id ?? null;
+  for (let i = 0; i < chaves.length; i++) {
+    await env.DB.prepare(
+      "INSERT INTO inscricao_fotos (inscricao_id, arquivo_chave, ordem, criado_em) " +
+      "VALUES (?,?,?,?)"
+    ).bind(id, chaves[i], i + 1, agora).run();
+  }
+  return { ok: true, id, evento: evento.nome, fotos: chaves.length };
+}
+
+// Fotos de várias inscrições de uma vez (mapa id → [chaves] na ordem).
+async function fotosDasInscricoes(env, inscricoes) {
+  const mapa = new Map(inscricoes.map((r) => [r.id, []]));
+  if (!inscricoes.length) return mapa;
+  const ids = inscricoes.map((r) => r.id);
+  const { results } = await env.DB.prepare(
+    `SELECT inscricao_id, arquivo_chave FROM inscricao_fotos
+     WHERE inscricao_id IN (${ids.map(() => "?").join(",")})
+     ORDER BY inscricao_id, ordem`
+  ).bind(...ids).all();
+  for (const f of results) mapa.get(f.inscricao_id)?.push(f.arquivo_chave);
+  return mapa;
+}
+
+function comFotosInscricao(r, chaves) {
+  const fotos = chaves.map((chave, i) => ({
+    ordem: i + 1, chave,
+    url: `/api/admin/inscricoes/${r.id}/fotos/${i + 1}`,
+  }));
+  return { ...r, whatsapp_url: `https://wa.me/${r.whatsapp}`,
+           fotos, foto_urls: fotos.map((f) => f.url), fotos_chaves: chaves };
 }
 
 // ---------- frequência (ata) ----------
@@ -272,9 +439,9 @@ async function baixarAudio(env, request, audioId) {
 // A trava é por rota, no servidor.
 const PERFIS = [
   { id: "geral", nome: "Geral", usuario: "andre", secret: "ADMIN_PASSWORD",
-    acessos: ["reembolsos", "frequencia", "listas", "front", "prover"] },
+    acessos: ["reembolsos", "inscricoes", "frequencia", "listas", "front", "prover"] },
   { id: "secretaria", nome: "Secretária", usuario: "cleide", secret: "SECRETARIA_PASSWORD",
-    acessos: ["reembolsos"] },
+    acessos: ["reembolsos", "inscricoes"] },
   { id: "midias", nome: "Mídias", usuario: "sidao", secret: "MIDIAS_PASSWORD",
     acessos: ["front"] },
 ];
@@ -378,7 +545,8 @@ const respostaCsv = (conteudo, nome) =>
 // ---------- fila de envio ao PROVER (versão 12) ----------
 // O botão "Enviar ao PROVER" só enfileira (prover_status: pendente → fila).
 // O envio em si é feito depois pela Lele via navegador no PROVER (módulo
-// Reembolso, item "Valor", foto como comprovante, Pix do responsável; como
+// Reembolso, item "Valor", TODAS as fotos como comprovantes (nota
+// grande pode vir em partes), Pix do responsável; como
 // só o André é solicitante cadastrado, entra em nome dele com o responsável
 // na descrição) e o resultado é registrado em /prover/resultado (só Geral).
 //
@@ -476,9 +644,8 @@ async function adminFilaProver(env) {
     "SELECT * FROM reembolsos WHERE prover_status='fila' " +
     "ORDER BY prover_solicitado_em, id"
   ).all();
-  return results.map((r) => ({
-    ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`, prover: estadoProver(r),
-  }));
+  const comFotosLista = await comFotosVarios(env, results);
+  return comFotosLista.map((r) => ({ ...r, prover: estadoProver(r) }));
 }
 
 // Registra o resultado do envio feito no PROVER (só perfil Geral; no futuro
@@ -537,8 +704,7 @@ async function adminEditarReembolso(env, id, p) {
          status, solicitadoEm, id).run();
   const r = await buscarReembolso(env, id);
   return { ok: true, id,
-           reembolso: { ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`,
-                        prover: estadoProver(r) },
+           reembolso: { ...(await comFotosUm(env, r)), prover: estadoProver(r) },
            prover: estadoProver(r) };
 }
 
@@ -546,28 +712,34 @@ async function adminReembolsos(env) {
   const { results } = await env.DB.prepare(
     "SELECT * FROM reembolsos ORDER BY enviado_em DESC, id DESC LIMIT 500"
   ).all();
-  return results.map((r) => ({
-    ...r, foto_url: `/api/admin/reembolsos/${r.id}/foto`, prover: estadoProver(r),
-  }));
+  const comFotosLista = await comFotosVarios(env, results);
+  return comFotosLista.map((r) => ({ ...r, prover: estadoProver(r) }));
 }
 
-async function adminFoto(env, request, id) {
+// Foto do comprovante pela ordem (1 = primeira). A rota antiga /foto
+// continua valendo como a foto 1.
+async function adminFoto(env, request, id, ordem = 1) {
   const r = await env.DB.prepare("SELECT * FROM reembolsos WHERE id=?").bind(id).first();
   if (!r) throw new HttpError(404, "Reembolso não encontrado.");
-  const arq = await lerArquivo(env, r.foto_chave, request.headers.get("Range"));
+  const chaves = (await fotosDosReembolsos(env, [r])).get(r.id);
+  const chave = chaves[ordem - 1];
+  if (!chave) throw new HttpError(404, "Foto não encontrada.");
+  const arq = await lerArquivo(env, chave, request.headers.get("Range"));
   if (!arq) throw new HttpError(404, "Foto não encontrada.");
-  const nome = `${r.data_despesa} - ${r.ministerio} - ${r.responsavel}.jpg`;
+  const sufixo = chaves.length > 1 ? ` (${ordem} de ${chaves.length})` : "";
+  const nome = `${r.data_despesa} - ${r.ministerio} - ${r.responsavel}${sufixo}.jpg`;
   return respostaArquivo(arq, nome.replace(/[^\wÀ-ÿ .-]/g, ""));
 }
 
 async function adminExportReembolsos(env) {
   const { results } = await env.DB.prepare("SELECT * FROM reembolsos ORDER BY enviado_em, id").all();
+  const mapaFotos = await fotosDosReembolsos(env, results);
   return respostaCsv(csv([
     ["Enviado em", "Data da despesa", "Ministério", "Tipo", "Valor (R$)",
      "Observações", "Responsável", "Foto", "Chave PIX",
      "PROVER (status)", "PROVER (enviado em)", "PROVER (referência)"],
     ...results.map((r) => [r.enviado_em, r.data_despesa, r.ministerio, r.tipo, r.valor,
-      r.observacoes, r.responsavel, r.foto_chave, r.chave_pix,
+      r.observacoes, r.responsavel, mapaFotos.get(r.id).join(" | "), r.chave_pix,
       r.prover_status || "pendente", r.prover_enviado_em || "", r.prover_referencia || ""]),
   ]), "reembolsos.csv");
 }
@@ -588,6 +760,90 @@ async function adminExportFrequencia(env) {
     "total_ministros", "total_criancas", "adultos", "visitantes", "pastores",
     "adolescentes", "total", "ocorrencias", "assinatura", "pequena_familia_casa"];
   return respostaCsv(csv([titulos, ...results.map((r) => campos.map((c) => r[c]))]), "frequencia.csv");
+}
+
+// Inscrições no painel (Geral e Secretária; Mídias 403).
+async function adminInscricoes(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM inscricoes ORDER BY enviado_em DESC, id DESC LIMIT 1000"
+  ).all();
+  const mapa = await fotosDasInscricoes(env, results);
+  return results.map((r) => comFotosInscricao(r, mapa.get(r.id)));
+}
+
+async function adminFotoInscricao(env, request, id, ordem = 1) {
+  const r = await env.DB.prepare("SELECT * FROM inscricoes WHERE id=?").bind(id).first();
+  if (!r) throw new HttpError(404, "Inscrição não encontrada.");
+  const chaves = (await fotosDasInscricoes(env, [r])).get(r.id);
+  const chave = chaves[ordem - 1];
+  if (!chave) throw new HttpError(404, "Foto não encontrada.");
+  const arq = await lerArquivo(env, chave, request.headers.get("Range"));
+  if (!arq) throw new HttpError(404, "Foto não encontrada.");
+  const sufixo = chaves.length > 1 ? ` (${ordem} de ${chaves.length})` : "";
+  const nome = `Inscricao ${r.evento_nome} - ${r.nome}${sufixo}.jpg`;
+  return respostaArquivo(arq, nome.replace(/[^\wÀ-ÿ .-]/g, ""));
+}
+
+async function adminExportInscricoes(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM inscricoes ORDER BY enviado_em, id").all();
+  const mapa = await fotosDasInscricoes(env, results);
+  return respostaCsv(csv([
+    ["Inscrito em", "Nome", "WhatsApp", "Evento", "Observações", "Comprovante"],
+    ...results.map((r) => [r.enviado_em, r.nome, r.whatsapp, r.evento_nome,
+      r.observacoes, mapa.get(r.id).join(" | ")]),
+  ]), "inscricoes.csv");
+}
+
+// Gerenciar eventos (aba Listas, só Geral): adicionar, renomear e
+// ativar/desativar. Sem excluir — inscrição antiga nunca perde o evento.
+async function adminEventos(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT e.*, COUNT(i.id) AS inscricoes FROM eventos e
+     LEFT JOIN inscricoes i ON i.evento_id = e.id
+     GROUP BY e.id ORDER BY e.ordem, e.nome`
+  ).all();
+  return results.map((e) => ({ ...e, ativo: !!e.ativo }));
+}
+
+function validarNomeEvento(p) {
+  const nome = texto(p?.nome, 120);
+  if (nome.length < 2)
+    throw new HttpError(422, "Informe o nome do evento.");
+  return nome;
+}
+
+async function adminCriarEvento(env, p) {
+  const nome = validarNomeEvento(p);
+  const existe = await env.DB.prepare(
+    "SELECT id FROM eventos WHERE nome=? COLLATE NOCASE").bind(nome).first();
+  if (existe)
+    throw new HttpError(422, "Já existe um evento com esse nome.");
+  const maior = await env.DB.prepare(
+    "SELECT COALESCE(MAX(ordem), 0) AS ordem FROM eventos").first();
+  const agora = nowIso();
+  const r = await env.DB.prepare(
+    "INSERT INTO eventos (nome, ativo, ordem, criado_em, atualizado_em) VALUES (?,1,?,?,?)"
+  ).bind(nome, (maior?.ordem || 0) + 1, agora, agora).run();
+  return { ok: true, id: r.meta?.last_row_id ?? null, nome, ativo: true };
+}
+
+async function adminEditarEvento(env, id, p) {
+  const atual = await env.DB.prepare("SELECT * FROM eventos WHERE id=?").bind(id).first();
+  if (!atual) throw new HttpError(404, "Evento não encontrado.");
+  const nome = p?.nome === undefined ? atual.nome : validarNomeEvento(p);
+  if (nome.toLowerCase() !== atual.nome.toLowerCase()) {
+    const existe = await env.DB.prepare(
+      "SELECT id FROM eventos WHERE nome=? COLLATE NOCASE AND id<>?")
+      .bind(nome, id).first();
+    if (existe)
+      throw new HttpError(422, "Já existe um evento com esse nome.");
+  }
+  const ativo = p?.ativo === undefined ? atual.ativo : (p.ativo ? 1 : 0);
+  await env.DB.prepare(
+    "UPDATE eventos SET nome=?, ativo=?, atualizado_em=? WHERE id=?"
+  ).bind(nome, ativo, nowIso(), id).run();
+  return { ok: true, id, nome, ativo: !!ativo };
 }
 
 async function adminSalvarListas(env, p) {
@@ -653,10 +909,14 @@ export default {
     const caminho = url.pathname;
     const metodo = request.method;
     try {
-      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 22 });
+      if (caminho === "/health") return json({ ok: true, app: "lideranca-site", versao: 24 });
       if (caminho === "/api/listas" && metodo === "GET") return json(await lerListas(env));
       if (caminho === "/api/reembolsos" && metodo === "POST")
         return json(await enviarReembolso(env, await corpoJson(request)), 201);
+      if (caminho === "/api/eventos" && metodo === "GET")
+        return json(await listarEventosPublicos(env));
+      if (caminho === "/api/inscricoes" && metodo === "POST")
+        return json(await enviarInscricao(env, await corpoJson(request)), 201);
       if (caminho === "/api/frequencia" && metodo === "POST")
         return json(await enviarAta(env, await corpoJson(request)), 201);
       if (caminho === "/api/front/edicoes" && metodo === "GET")
@@ -694,7 +954,13 @@ export default {
         m = /^\/api\/admin\/reembolsos\/(\d+)\/foto$/.exec(caminho);
         if (m && metodo === "GET") {
           await exigirAdmin(env, request, "reembolsos");
-          return adminFoto(env, request, Number(m[1]));
+          return await adminFoto(env, request, Number(m[1]));
+        }
+        // Foto do comprovante pela ordem (nota grande em partes, v23).
+        m = /^\/api\/admin\/reembolsos\/(\d+)\/fotos\/(\d+)$/.exec(caminho);
+        if (m && metodo === "GET") {
+          await exigirAdmin(env, request, "reembolsos");
+          return await adminFoto(env, request, Number(m[1]), Number(m[2]));
         }
         // Editar reembolso: Geral e Secretária (403 para Mídias).
         m = /^\/api\/admin\/reembolsos\/(\d+)$/.exec(caminho);
@@ -723,6 +989,34 @@ export default {
         if (m && metodo === "POST") {
           await exigirAdmin(env, request, "prover");
           return json(await adminResultadoProver(env, Number(m[1]), await corpoJson(request)));
+        }
+        if (caminho === "/api/admin/inscricoes" && metodo === "GET") {
+          await exigirAdmin(env, request, "inscricoes");
+          return json(await adminInscricoes(env));
+        }
+        m = /^\/api\/admin\/inscricoes\/(\d+)\/fotos\/(\d+)$/.exec(caminho);
+        if (m && metodo === "GET") {
+          await exigirAdmin(env, request, "inscricoes");
+          return await adminFotoInscricao(env, request, Number(m[1]), Number(m[2]));
+        }
+        if (caminho === "/api/admin/export/inscricoes.csv" && metodo === "GET") {
+          await exigirAdmin(env, request, "inscricoes");
+          return adminExportInscricoes(env);
+        }
+        // Eventos: gerenciar é só do Geral (aba Listas).
+        if (caminho === "/api/admin/eventos" && metodo === "GET") {
+          await exigirAdmin(env, request, "listas");
+          return json(await adminEventos(env));
+        }
+        if (caminho === "/api/admin/eventos" && metodo === "POST") {
+          await exigirAdmin(env, request, "listas");
+          return json(await adminCriarEvento(env, await corpoJson(request)), 201);
+        }
+        m = /^\/api\/admin\/eventos\/(\d+)$/.exec(caminho);
+        if (m && (metodo === "PUT" || metodo === "PATCH")) {
+          await exigirAdmin(env, request, "listas");
+          return json(await adminEditarEvento(env, Number(m[1]),
+            await corpoJson(request)));
         }
         if (caminho === "/api/admin/export/reembolsos.csv" && metodo === "GET") {
           await exigirAdmin(env, request, "reembolsos");
