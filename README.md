@@ -4,20 +4,21 @@ Versão Cloudflare do App Família Penha (reembolsos, Controle de Frequência,
 NO FRONT e Inscrição de Eventos), no mesmo padrão do curso de casais:
 código no GitHub, deploy automático pela Cloudflare, tudo no plano gratuito.
 
-**Estado: versão 28 no ar** em `lideranca.familiapenha.com.br` (só
+**Estado: versão 29 no ar** em `lideranca.familiapenha.com.br` (só
 líderes, link não divulgado) e `aplicativo.familiapenha.com.br` (todos
 os membros), mesmo Worker `lideran-a-site`, D1 `lideranca-db`, R2
 `lideranca-arquivos` (André decidiu virar tudo para a Cloudflare, o
-antigo nunca esteve em produção). A **versão 29** (organograma com
-caixinhas menores, foto em todas e pastores sem líder/co-líder) está
-construída e testada localmente, **aguardando a aprovação do André e o
-deploy** — tem a migration `0007_organograma_foto.sql`, sem secret novo.
+antigo nunca esteve em produção). A **versão 30** (robô da fila do
+PROVER com token próprio, sem depender de aprovação na API da
+Cloudflare) está construída e testada localmente, **aguardando a
+aprovação do André para publicar** — sem migration, com um secret novo
+(`FILA_PROVER_TOKEN`).
 
 ## Arquitetura
 
 | Peça | Onde | Equivale a |
 |---|---|---|
-| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 29** | `Index.html` do Apps Script |
+| Tela (celular, sem login) | `public/index.html` — menu pelo hostname (liderança × membros, v26), rodapé **versão 30** | `Index.html` do Apps Script |
 | API | `src/index.js` (Worker) — `fetch` no lugar do `google.script.run` | `Code.gs` |
 | Banco | D1 `lideranca-db` (migrations `0001`–`0007`) | Planilha "Reembolsos Família Penha" |
 | Fotos e áudios | R2 `lideranca-arquivos` (binding `ARQUIVOS`) | Pastas do Drive |
@@ -96,26 +97,42 @@ depois, pelo navegador no PROVER (login salvo do André):
 - API: `POST /api/admin/reembolsos/:id/prover` (Geral/Secretária, 403 para
   Mídias); `GET /api/admin/prover/fila` e
   `POST /api/admin/reembolsos/:id/prover/resultado` **só perfil Geral** —
-  é por aí que a Lele opera (no futuro pode ganhar um secret próprio do
-  robô). A listagem de reembolsos e o CSV já trazem o estado do PROVER.
+  é por aí que a Lele opera. A listagem de reembolsos e o CSV já trazem
+  o estado do PROVER.
+- **Robô da fila (v30)**: as rodadas das 7h/19h consultavam o D1 pela
+  API da Cloudflare, que pede aprovação do André a cada chamada — em
+  01/01/2027 a rodada ficou esperando o cartão e não conferiu a fila.
+  Agora o robô fala direto com o app usando o secret
+  `FILA_PROVER_TOKEN` (header `Authorization: Bearer <token>`), só no
+  endereço da liderança e com alcance mínimo:
+  `GET /api/robo/prover/fila` (item enxuto: dados do envio,
+  `centro_custos` mapeado e `foto_urls` do robô, sem chave de arquivo),
+  `GET /api/robo/prover/reembolsos/:id/fotos/:ordem` (só de item que
+  está na fila; fora da fila é 404) e
+  `POST /api/robo/prover/reembolsos/:id/resultado` (mesma regra do
+  admin). Sem o secret: 503; token errado: 401 genérico. O script das
+  rodadas é `../hidden_files/fila-prover.sh` e o token fica em
+  `../hidden_files/fila-prover-token` (600, fora do Git).
 - Controle no banco: colunas `prover_status`, `prover_solicitado_em`,
   `prover_enviado_em`, `prover_erro` e `prover_referencia` em `reembolsos`
   (migration `0002_prover.sql`, aplicar no deploy — ver abaixo).
 
 **Como a Lele opera a fila:**
 
-1. Listar `GET /api/admin/prover/fila` (usuário `andre` + senha do Geral) — vem da mais
-   antiga para a mais nova, com valor, ministério, responsável, Pix,
-   `foto_url` (primeira foto), `foto_urls`/`fotos` com **todas** as fotos
-   na ordem e `prover.centro_custos` já mapeado.
+1. Listar a fila pelo robô: `../hidden_files/fila-prover.sh fila`
+   (v30; antes era consulta ao D1 pela API da Cloudflare, com cartão de
+   aprovação) — vem da mais antiga para a mais nova, com valor,
+   ministério, responsável, Pix, `foto_urls` com **todas** as fotos na
+   ordem e `centro_custos` já mapeado. Fotos:
+   `fila-prover.sh foto <id> <ordem> <destino>`.
 2. No PROVER (Aplicativo → Reembolso), criar a solicitação: item **Valor**,
    centro de custos do ministério, descrição com o responsável (só o André
    é solicitante cadastrado, então entra em nome dele), **todas as fotos
    do comprovante anexadas** (nota grande pode vir em 2-3 partes — anexar
    cada uma, na ordem) e dados financeiros com a chave Pix do responsável.
-3. Registrar o resultado: `POST .../prover/resultado` com
-   `{"resultado":"enviado","referencia":"<nº da solicitação>"}` ou
-   `{"resultado":"erro","erro":"<motivo resumido>"}`.
+3. Registrar o resultado: `fila-prover.sh resultado <id> enviado
+   <nº da solicitação>` ou `fila-prover.sh resultado <id> erro
+   <motivo resumido>`.
 4. Nunca marcar enviado sem a solicitação existir de verdade no PROVER.
 
 **Ministério → centro de custos do PROVER** (constante
@@ -639,6 +656,25 @@ cliente mandar. Resultado na entrega da v29: **52/52 passando**.
 Para rodar local com a Cloudflare simulada: `npm install && npm run dev`
 (requer o `cf` logado; o secret local vai em `.dev.vars`, que está no
 `.gitignore`).
+
+## Como publicar a versão 30 (robô da fila do PROVER sem aprovação)
+
+**Sem migration. Um secret novo**: `FILA_PROVER_TOKEN` no Worker
+`lideran-a-site`, com o valor de `../hidden_files/fila-prover-token`
+(gerado localmente, fora do Git; nunca colar o valor no chat/README).
+
+1. André aprova publicar (sem mudança visual; rodapé sobe para 30).
+2. Definir o secret `FILA_PROVER_TOKEN` no Worker (API da Cloudflare,
+   uma chamada só) — pode ser antes ou depois do deploy; sem ele as
+   rotas do robô respondem 503 e o resto do app não muda.
+3. Push desta pasta para `andresouzaleal/lideran-a-site` na `main` — o
+   Workers Builds compila e implanta sozinho.
+4. Conferência: `/health` versão 30; `fila-prover.sh fila` responde a
+   fila (vazia = `[]`) sem cartão de aprovação; sem token, 401.
+5. Atualizar os corpos dos crons `prover-fila-07h`/`prover-fila-19h`
+   para usar `fila-prover.sh` em vez da consulta ao D1 pela API da
+   Cloudflare, mantendo horários, anti-duplicidade e silêncio com fila
+   vazia.
 
 ## Como publicar a versão 29 (organograma: foto e caixinhas menores)
 

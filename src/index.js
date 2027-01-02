@@ -8,7 +8,9 @@
 // Bindings: DB (D1 lideranca-db), ARQUIVOS (R2 lideranca-arquivos, opcional),
 // ASSETS (static assets). Secrets do painel /admin.html, um por perfil:
 // ADMIN_PASSWORD (Geral), SECRETARIA_PASSWORD (Secretária) e
-// MIDIAS_PASSWORD (Mídias).
+// MIDIAS_PASSWORD (Mídias). FILA_PROVER_TOKEN (v30) é o token do robô
+// da fila do PROVER: só lê a fila, baixa as fotos dos itens na fila e
+// registra o resultado — nada além disso.
 // Sem o binding ARQUIVOS, fotos e áudios ficam em partes no próprio D1.
 
 const SALAS = ["bercario", "mini1", "mini2", "dois_a_tres", "quatro_a_seis", "sete_a_dez"];
@@ -80,6 +82,7 @@ const APIS_MEMBROS = ["/api/eventos", "/api/inscricoes"];
 const APIS_LIDERANCA = ["/api/listas", "/api/reembolsos", "/api/frequencia", "/api/front/"];
 export function apiPermitidaNoModo(modo, caminho) {
   if (caminho.startsWith("/api/admin/")) return modo === "lideranca";
+  if (caminho.startsWith("/api/robo/")) return modo === "lideranca";
   const lista = modo === "lideranca" ? APIS_LIDERANCA : APIS_MEMBROS;
   return lista.some((p) => caminho === p || caminho.startsWith(p));
 }
@@ -1137,6 +1140,51 @@ async function adminResultadoProver(env, id, p) {
   return { ok: true, id, prover: estadoProver(await buscarReembolso(env, id)) };
 }
 
+// ---------- robô da fila do PROVER (versão 30) ----------
+// As rodadas das 7h/19h consultavam o D1 pela API da Cloudflare, que
+// pede aprovação do André a cada chamada — a rodada de 01/01/2027 ficou
+// esperando o cartão e não conferiu a fila. Agora o robô fala direto
+// com o app, com um token próprio (secret FILA_PROVER_TOKEN), de
+// alcance mínimo: ler a fila, baixar as fotos dos itens que estão na
+// fila e registrar o resultado. Sem o secret, as rotas respondem 503;
+// token errado, 401 genérico. Só no endereço da liderança.
+function exigirRobo(env, request) {
+  if (!env.FILA_PROVER_TOKEN)
+    throw new HttpError(503, "Robô da fila não configurado (falta o secret FILA_PROVER_TOKEN).");
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!igualSeguro(token, env.FILA_PROVER_TOKEN))
+    throw new HttpError(401, "Não autorizado.");
+}
+
+// Fila enxuta para o robô: só o que o envio ao PROVER precisa, sem
+// chave de arquivo nem campo interno do banco.
+async function roboFilaProver(env) {
+  const fila = await adminFilaProver(env);
+  return fila.map((r) => ({
+    id: r.id,
+    data_despesa: r.data_despesa,
+    ministerio: r.ministerio,
+    tipo: r.tipo,
+    valor: r.valor,
+    observacoes: r.observacoes || "",
+    responsavel: r.responsavel,
+    chave_pix: r.chave_pix,
+    centro_custos: r.prover.centro_custos,
+    solicitado_em: r.prover.solicitado_em,
+    foto_urls: r.fotos.map((f) =>
+      `/api/robo/prover/reembolsos/${r.id}/fotos/${f.ordem}`),
+  }));
+}
+
+// Foto só de item que está na fila: fora da fila, para o robô, é 404.
+async function roboFotoProver(env, request, id, ordem) {
+  const r = await env.DB.prepare("SELECT * FROM reembolsos WHERE id=?").bind(id).first();
+  if (!r || r.prover_status !== "fila")
+    throw new HttpError(404, "Foto não encontrada.");
+  return adminFoto(env, request, id, ordem);
+}
+
 // Edição de reembolso no painel (versão 17): Geral e Secretária corrigem
 // os dados para sincronizar de novo com o PROVER. A foto não troca nesta
 // versão. Item já enviado é bloqueado (409) — o que está no PROVER não
@@ -1377,7 +1425,7 @@ export default {
     const modo = modoDoEndereco(url.hostname, url.search);
     try {
       if (caminho === "/health")
-        return json({ ok: true, app: "lideranca-site", versao: 29, modo });
+        return json({ ok: true, app: "lideranca-site", versao: 30, modo });
       // Painel admin só no endereço da liderança. No dos membros é 404
       // elegante, SEM redirecionar: o link da liderança não é divulgado.
       if ((caminho === "/admin.html" || caminho === "/admin") && modo !== "lideranca")
@@ -1427,6 +1475,20 @@ export default {
         return json({ ok: true }, 200, {
           "Set-Cookie": `${ADMIN_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
         });
+      }
+      // Robô da fila do PROVER (v30): token próprio, alcance mínimo.
+      if (caminho.startsWith("/api/robo/")) {
+        exigirRobo(env, request);
+        if (caminho === "/api/robo/prover/fila" && metodo === "GET")
+          return json(await roboFilaProver(env));
+        m = /^\/api\/robo\/prover\/reembolsos\/(\d+)\/fotos\/(\d+)$/.exec(caminho);
+        if (m && metodo === "GET")
+          return await roboFotoProver(env, request, Number(m[1]), Number(m[2]));
+        m = /^\/api\/robo\/prover\/reembolsos\/(\d+)\/resultado$/.exec(caminho);
+        if (m && metodo === "POST")
+          return json(await adminResultadoProver(env, Number(m[1]),
+            await corpoJson(request)));
+        throw new HttpError(404, "Não encontrado.");
       }
       if (caminho.startsWith("/api/admin/")) {
         if (caminho === "/api/admin/sessao" && metodo === "GET")

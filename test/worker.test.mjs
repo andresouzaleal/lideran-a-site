@@ -1058,9 +1058,9 @@ test("APIs públicas segregadas: membros só inscrição; liderança sem inscri�
     { ...INSCRICAO, evento_id: evento.id })).status, 404);
   // Health diz versão e modo de cada endereço
   const saudeApp = await (await chamarApp(env, "/health")).json();
-  assert.deepEqual([saudeApp.versao, saudeApp.modo], [29, "aplicativo"]);
+  assert.deepEqual([saudeApp.versao, saudeApp.modo], [30, "aplicativo"]);
   const saudeLid = await (await chamar(env, "/health")).json();
-  assert.deepEqual([saudeLid.versao, saudeLid.modo], [29, "lideranca"]);
+  assert.deepEqual([saudeLid.versao, saudeLid.modo], [30, "lideranca"]);
 });
 
 // ---------- ministérios: organograma do governo (versão 27) ----------
@@ -1251,4 +1251,52 @@ test("organograma: foto também no fallback D1, sem R2 (v29)", async () => {
   const baixada = await chamar(env, pastor.foto_url, { headers: admin });
   assert.equal(baixada.status, 200);
   assert.equal(Buffer.from(await baixada.arrayBuffer()).toString(), "foto-jpeg-falsa");
+});
+
+test("robô da fila do PROVER: token próprio, alcance mínimo (v30)", async () => {
+  const env = ambiente();
+  env.FILA_PROVER_TOKEN = "token-robo-teste";
+  const robo = { Authorization: "Bearer token-robo-teste" };
+  const id = (await (await postJson(env, "/api/reembolsos", REEMBOLSO)).json()).id;
+
+  // Sem token e com token errado: 401. Sem o secret: 503.
+  assert.equal((await chamar(env, "/api/robo/prover/fila")).status, 401);
+  assert.equal((await chamar(env, "/api/robo/prover/fila",
+    { headers: { Authorization: "Bearer errado" } })).status, 401);
+  const semSecret = ambiente();
+  assert.equal((await chamar(semSecret, "/api/robo/prover/fila",
+    { headers: robo })).status, 503);
+  // No endereço dos membros a rota nem existe.
+  assert.equal((await chamarApp(env, "/api/robo/prover/fila",
+    { headers: robo })).status, 404);
+
+  // Fora da fila: fila vazia e foto inacessível para o robô.
+  assert.deepEqual(await (await chamar(env, "/api/robo/prover/fila",
+    { headers: robo })).json(), []);
+  assert.equal((await chamar(env,
+    `/api/robo/prover/reembolsos/${id}/fotos/1`, { headers: robo })).status, 404);
+
+  // Na fila: item enxuto, com centro de custos e foto do robô, sem
+  // chave de arquivo nem campo interno.
+  await postJson(env, `/api/admin/reembolsos/${id}/prover`, {}, admin);
+  const fila = await (await chamar(env, "/api/robo/prover/fila",
+    { headers: robo })).json();
+  assert.equal(fila.length, 1);
+  assert.equal(fila[0].id, id);
+  assert.equal(fila[0].centro_custos, "Louvor");
+  assert.equal(fila[0].chave_pix, "teste@exemplo.com");
+  assert.deepEqual(fila[0].foto_urls,
+    [`/api/robo/prover/reembolsos/${id}/fotos/1`]);
+  assert.ok(!("foto_chave" in fila[0]) && !("prover_status" in fila[0]));
+  const foto = await chamar(env, fila[0].foto_urls[0], { headers: robo });
+  assert.equal(foto.status, 200);
+  assert.equal(await foto.text(), "foto-jpeg-falsa");
+
+  // Resultado pelo robô fecha o item e ele sai da fila.
+  const resultado = await postJson(env,
+    `/api/robo/prover/reembolsos/${id}/resultado`,
+    { resultado: "enviado", referencia: "SOL-30" }, robo);
+  assert.equal((await resultado.json()).prover.status, "enviado");
+  assert.deepEqual(await (await chamar(env, "/api/robo/prover/fila",
+    { headers: robo })).json(), []);
 });
